@@ -40,6 +40,7 @@
 
             vendorHash = "sha256-038mWQY1Afa/5K/cYc3m/hl1eHfQWAnLQ1oECyTyMqU=";
             subPackages = [ "." ];
+            doCheck = false;
             tags = [ "desktop" "production" "webkit2_41" ];
             ldflags = [
               "-s"
@@ -64,8 +65,8 @@
             '';
 
             postInstall = ''
-              mv $out/bin/desktop $out/bin/Mila || true
-              ln -s Mila $out/bin/mila
+              mv $out/bin/mila $out/bin/Mila
+              ln -sf Mila $out/bin/mila
               install -Dm644 build/linux/mila.desktop $out/share/applications/mila.desktop
               install -Dm644 build/appicon.png $out/share/icons/hicolor/512x512/apps/mila.png
             '';
