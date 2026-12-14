@@ -17,7 +17,7 @@
 
           frontend = pkgs.buildNpmPackage {
             pname = "mila-frontend";
-            version = "1.0.0-alpha.1";
+            version = "1.1.0";
             src = ./frontend;
             npmDepsHash = "sha256-lKwHjiyeLomTcvbSRAcDJIeX0SYa3X1gmh7VDghe6RY=";
             installPhase = ''
@@ -30,7 +30,7 @@
 
           mila = pkgs.buildGoModule {
             pname = "mila";
-            version = "1.0.0-alpha.1";
+            version = "1.1.0";
             src = pkgs.lib.cleanSourceWith {
               src = ./.;
               filter = path: type:
@@ -45,7 +45,7 @@
             ldflags = [
               "-s"
               "-w"
-              "-X mila/internal/version.Version=v1.0.0-alpha.1"
+              "-X mila/internal/version.Version=v1.1.0"
             ];
 
             nativeBuildInputs = with pkgs; [

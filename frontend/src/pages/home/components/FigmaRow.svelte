@@ -43,10 +43,12 @@
   }
 
   function handleLogoError(itemId: string) {
+    if (brokenLogo[itemId]) return;
     brokenLogo = { ...brokenLogo, [itemId]: true };
   }
 
   function handleLogoLoad(itemId: string, img: HTMLImageElement) {
+    if (darkLogo[itemId]) return;
     if (isDarkTitleLogo(img)) {
       darkLogo = { ...darkLogo, [itemId]: true };
     }
@@ -215,6 +217,7 @@
     height: 100%;
     object-fit: cover;
     display: block;
+    transform: translateZ(0);
     transition: filter 340ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -235,7 +238,6 @@
     top: clamp(9px, 0.7vw, 13px);
     left: clamp(10px, 0.78vw, 14px);
     pointer-events: none;
-    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
   }
 
   :global(.figma-card-mila-mark) {
@@ -271,11 +273,10 @@
     width: auto;
     height: auto;
     object-fit: contain;
-    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.88));
   }
 
   .figma-card-logo-png.is-dark-logo {
-    filter: brightness(0) invert(1) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.88));
+    filter: brightness(0) invert(1);
   }
 
   .figma-card-title-fallback {

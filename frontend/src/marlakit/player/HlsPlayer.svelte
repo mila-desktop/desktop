@@ -22,6 +22,7 @@
   import { releaseVideoElementBuffers, safeStorageSet } from '../../app/lifecycle';
   import { matchesShortcut, settingsState } from '../../app/settings.svelte';
   import { createLazyModuleLoader } from '../../api/providers/lazy';
+  import { createWebGLUpscaler, type WebGLUpscaler } from '../../lib/video-shaders';
   import {
     createMaxQualityHlsConfig,
     formatQualityLabel,
@@ -59,6 +60,9 @@
     ending?: SkipRange | null;
     hasPrev?: boolean;
     hasNext?: boolean;
+    nextEpisodeTitle?: string;
+    nextEpisodeOrdinal?: number;
+    nextEpisodePreview?: string;
     hasFallback?: boolean;
     isPip?: boolean;
     keyboardEnabled?: boolean;
@@ -108,6 +112,9 @@
     ending = null,
     hasPrev = false,
     hasNext = false,
+    nextEpisodeTitle = '',
+    nextEpisodeOrdinal = 0,
+    nextEpisodePreview = '',
     hasFallback = false,
     isPip = false,
     keyboardEnabled = true,
@@ -153,10 +160,15 @@
 
   let rootEl = $state<HTMLDivElement | null>(null);
   let videoEl = $state<HTMLVideoElement | null>(null);
+  let upscaleCanvasEl = $state<HTMLCanvasElement | null>(null);
   let dubAudioEl = $state<HTMLVideoElement | null>(null);
   let previewVideoEl = $state<HTMLVideoElement | null>(null);
   let previewCanvasEl = $state<HTMLCanvasElement | null>(null);
   let seekEl = $state<HTMLDivElement | null>(null);
+
+  let upscale4kEnabled = $state(false);
+  let upscaler: WebGLUpscaler | null = null;
+  let nextCardDismissed = $state(false);
 
   let hls: HlsType | null = null;
   let dubHls: HlsType | null = null;
@@ -175,6 +187,7 @@
   let spaceHoldBoostActive = $state(false);
 
   let isFullscreen = $state(false);
+  const upscale4kActive = $derived(upscale4kEnabled && !(isPip && !isFullscreen));
   let controlsVisible = $state(true);
   let activeMenu = $state<'none' | 'voice' | 'quality' | 'speed' | 'appearance'>('none');
   let errorText = $state('');
@@ -638,6 +651,19 @@
     return items;
   });
 
+  $effect(() => {
+    void serializeHlsSources(sources);
+    void src;
+    nextCardDismissed = false;
+  });
+
+  const showNextEpisodeCard = $derived.by(() => {
+    if (!hasNext || !onnext || (isPip && !isFullscreen) || nextCardDismissed) return false;
+    if (!Number.isFinite(duration) || duration <= 40) return false;
+    if (ending?.start != null && currentTime >= ending.start) return true;
+    return duration - currentTime <= 18;
+  });
+
   const skipTarget = $derived.by(() => {
     if (
       opening?.start != null &&
@@ -645,9 +671,10 @@
       currentTime >= opening.start &&
       currentTime < opening.stop - 1
     ) {
-      return { label: 'Skip Opening', to: opening.stop };
+      return { label: 'Skip Intro', to: opening.stop };
     }
     if (
+      !showNextEpisodeCard &&
       ending?.start != null &&
       ending?.stop != null &&
       currentTime >= ending.start &&
@@ -2307,7 +2334,39 @@
     return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
   }
 
+  $effect(() => {
+    const active = upscale4kActive;
+    const video = videoEl;
+    const canvas = upscaleCanvasEl;
+
+    if (!active || !video || !canvas) {
+      upscaler?.stop();
+      return;
+    }
+
+    if (!upscaler) {
+      upscaler = createWebGLUpscaler(video, canvas, {
+        onError: () => {
+          upscale4kEnabled = false;
+          showOsd('4K unavailable', 'info');
+        }
+      });
+    }
+
+    if (!upscaler.start()) {
+      upscale4kEnabled = false;
+    }
+  });
+
+  function toggleUpscale4k() {
+    upscale4kEnabled = !upscale4kEnabled;
+    showOsd(upscale4kEnabled ? '4K ON' : '4K OFF', 'info');
+    scheduleHideControls();
+  }
+
   onDestroy(() => {
+    upscaler?.dispose();
+    upscaler = null;
     if (videoEl) {
       const pos = streamTimeNow();
       const tot = remuxTotalDuration > 0 ? remuxTotalDuration : videoEl.duration || duration || 0;
@@ -2448,6 +2507,7 @@
       if (playbackMode === 'remux' || (videoEl && videoEl.readyState >= 2)) {
         buffering = false;
       }
+      if (upscale4kActive) upscaler?.renderFrame(true);
     }}
     oncanplay={() => (buffering = false)}
     oncanplaythrough={() => (buffering = false)}
@@ -2460,6 +2520,7 @@
     }}
     onseeked={() => {
       syncDubTime(true);
+      if (upscale4kActive) upscaler?.renderFrame(true);
     }}
     ontimeupdate={() => {
       if (!draggingSeek && videoEl) {
@@ -2537,6 +2598,14 @@
       />
     {/each}
   </video>
+
+  <canvas
+    bind:this={upscaleCanvasEl}
+    class="hls-upscale-canvas"
+    class:is-active={upscale4kActive}
+    style:filter={videoFilterCss}
+    aria-hidden="true"
+  ></canvas>
 
   <!-- svelte-ignore a11y_media_has_caption -->
   <video bind:this={dubAudioEl} class="dub-media-sink" playsinline preload="auto" aria-hidden="true"></video>
@@ -2616,11 +2685,61 @@
       class="skip-pill"
       class:raised={controlsVisible}
       onclick={() => seekTo(skipTarget.to)}
-      transition:fly={{ y: 16, duration: 260, easing: cubicOut }}
+      transition:fly={{ y: 12, duration: 240, easing: cubicOut }}
     >
       <span>{skipTarget.label}</span>
-      <MorphIcon icon={SkipForward} size={14} strokeWidth={2.1} class="skip-arrow" />
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+        <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+      </svg>
     </button>
+  {/if}
+
+  {#if showNextEpisodeCard}
+    <div
+      class="next-ep-curtain"
+      class:raised={controlsVisible}
+      transition:fade={{ duration: 360, easing: cubicOut }}
+    >
+      <button
+        type="button"
+        class="next-ep-close"
+        aria-label="Dismiss"
+        onclick={() => {
+          nextCardDismissed = true;
+        }}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+          <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="next-ep-trigger"
+        onclick={() => onnext?.()}
+      >
+        <span class="next-ep-kicker">Next Episode</span>
+
+        {#if nextEpisodePreview}
+          <div class="next-ep-thumb-wrap">
+            <img
+              src={nextEpisodePreview}
+              alt={nextEpisodeTitle || 'Next episode'}
+              class="next-ep-thumb"
+              decoding="async"
+            />
+          </div>
+        {/if}
+
+        <div class="next-ep-title">
+          {#if nextEpisodeOrdinal > 0 && nextEpisodeTitle && !nextEpisodeTitle.toLowerCase().startsWith('episode')}
+            {nextEpisodeOrdinal}. {nextEpisodeTitle}
+          {:else}
+            {nextEpisodeTitle || (nextEpisodeOrdinal > 0 ? `Episode ${nextEpisodeOrdinal}` : 'Next Episode')}
+          {/if}
+        </div>
+      </button>
+    </div>
   {/if}
 
   {#if title || subtitle || isPip}
@@ -2930,7 +3049,20 @@
             </ComboBox>
           {/if}
 
-          <!-- Quality selector (Material HD icon) -->
+          <button
+            type="button"
+            class="icon-btn upscale-4k-btn"
+            class:is-4k-on={upscale4kEnabled}
+            aria-label={upscale4kEnabled ? 'Disable 4K upscale' : 'Enable 4K upscale'}
+            aria-pressed={upscale4kEnabled}
+            title={upscale4kEnabled ? '4K Upscale: On' : '4K Upscale: Off'}
+            onclick={toggleUpscale4k}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 10.5h-1V15H9.5v-1.5h-3V9H8v3h1.5V9H11v3h1v1.5zm6 1.5h-1.75l-1.75-2.25V15H13V9h1.5v2.25L16.25 9H18l-2.25 3L18 15z" />
+            </svg>
+          </button>
+
           {#if levels.length > 0}
             <ComboBox
               open={activeMenu === 'quality'}
@@ -2985,7 +3117,6 @@
           </button>
         {/if}
 
-        <!-- Picture-in-Picture (Material picture_in_picture_alt icon) -->
         <button
           type="button"
           class="icon-btn"
@@ -2999,7 +3130,6 @@
           </svg>
         </button>
 
-        <!-- Fullscreen (Material fullscreen / fullscreen_exit 4-corner brackets) -->
         <button
           type="button"
           class="icon-btn"
@@ -3019,7 +3149,6 @@
       </div>
     </div>
 
-    <!-- Flush edge-to-edge timeline at very bottom -->
     <div
       bind:this={seekEl}
       class="seek-track"
@@ -3230,6 +3359,34 @@
     background: #000000;
   }
 
+  .hls-upscale-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    object-fit: contain;
+    pointer-events: none;
+    z-index: 0;
+    background: #000000;
+  }
+
+  .hls-upscale-canvas.is-active {
+    display: block;
+  }
+
+  .upscale-4k-btn {
+    transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .upscale-4k-btn.is-4k-on {
+    color: #e50914;
+  }
+
+  .upscale-4k-btn.is-4k-on:hover {
+    color: #ff2a34;
+  }
+
   .hls-video::cue {
     font-size: calc(1em * var(--mila-sub-scale, 1));
   }
@@ -3239,7 +3396,8 @@
     top: 0;
     left: 0;
     right: 0;
-    z-index: 6;
+    z-index: 8;
+    transform: translateZ(0);
     padding: 15px 20px 32px calc(clamp(16px, 1.5vw, 28px) + 38px);
     background: linear-gradient(180deg, rgba(4, 4, 4, 0.72) 0%, rgba(4, 4, 4, 0) 100%);
     display: flex;
@@ -3373,45 +3531,146 @@
 
   .skip-pill {
     position: absolute;
-    left: 20px;
-    bottom: 20px;
-    z-index: 4;
+    right: clamp(20px, 2vw, 32px);
+    bottom: 26px;
+    z-index: 10;
     height: 38px;
-    padding: 0 16px;
+    padding: 0 18px;
     border-radius: 0;
     border: none;
     outline: none;
-    background: rgba(16, 16, 16, 0.92);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
-    color: rgba(255, 255, 255, 0.92);
+    background: #e6e6e6;
+    color: #000000;
     font-family: 'SF Pro', sans-serif;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     cursor: pointer;
     transition:
-      bottom 320ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
-      color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      bottom 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .skip-pill.raised {
-    bottom: 72px;
-  }
-
-  .skip-pill :global(.skip-arrow) {
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    bottom: 84px;
   }
 
   .skip-pill:hover {
-    background: rgba(230, 230, 230, 1);
-    color: #000000;
+    background: #ffffff;
   }
 
-  .skip-pill:hover :global(.skip-arrow) {
-    transform: translateX(2px);
+  .next-ep-curtain {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 7;
+    width: clamp(360px, 38vw, 540px);
+    padding: clamp(22px, 2.2vw, 34px) clamp(24px, 2.4vw, 38px) 34px;
+    background: linear-gradient(
+      270deg,
+      rgba(4, 4, 4, 0.76) 0%,
+      rgba(4, 4, 4, 0.46) 38%,
+      rgba(4, 4, 4, 0.14) 72%,
+      rgba(4, 4, 4, 0) 100%
+    );
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-end;
+    pointer-events: none;
+    font-family: 'SF Pro', sans-serif;
+    box-sizing: border-box;
+    transition: padding-bottom 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .next-ep-curtain.raised {
+    padding-bottom: 88px;
+  }
+
+  .next-ep-close {
+    position: absolute;
+    top: clamp(18px, 1.8vw, 28px);
+    right: clamp(20px, 2vw, 32px);
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.44);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .next-ep-close:hover {
+    color: #ffffff;
+  }
+
+  .next-ep-trigger {
+    width: clamp(210px, 20vw, 290px);
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .next-ep-kicker {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .next-ep-thumb-wrap {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #121212;
+    overflow: hidden;
+  }
+
+  .next-ep-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: 0.9;
+    transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .next-ep-trigger:hover .next-ep-thumb {
+    opacity: 1;
+  }
+
+  .next-ep-title {
+    font-size: clamp(16px, 1.35vw, 22px);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: rgba(255, 255, 255, 0.92);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .next-ep-trigger:hover .next-ep-title {
+    color: #ffffff;
   }
 
   .controls-dock {
@@ -3419,6 +3678,8 @@
     left: 0;
     right: 0;
     bottom: 0;
+    z-index: 8;
+    transform: translateZ(0);
     padding: 28px 0 0;
     background: linear-gradient(0deg, rgba(4, 4, 4, 0.88) 0%, rgba(4, 4, 4, 0.36) 56%, rgba(4, 4, 4, 0) 100%);
     display: flex;

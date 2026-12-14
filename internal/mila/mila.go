@@ -16,6 +16,7 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"mila/internal/cloud"
+	"mila/internal/discordrpc"
 	"mila/internal/logger"
 	"mila/internal/protocol"
 	"mila/internal/screen"
@@ -29,6 +30,7 @@ type Mila struct {
 	ctx              context.Context
 	log              *logger.Logger
 	cloud            *cloud.Client
+	discord          *discordrpc.Client
 	updater          *updater.Manager
 	trayMgr          *tray.Manager
 	trayIconICO      []byte
@@ -74,6 +76,28 @@ func (m *Mila) SetTrayPlaying(playing bool) {
 	}
 }
 
+func (m *Mila) SetDiscordPresence(payloadJSON string) {
+	if m.discord == nil {
+		return
+	}
+	var payload discordrpc.ActivityPayload
+	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
+		return
+	}
+	go func() {
+		_ = m.discord.SetActivity(payload)
+	}()
+}
+
+func (m *Mila) ClearDiscordPresence() {
+	if m.discord == nil {
+		return
+	}
+	go func() {
+		_ = m.discord.Clear()
+	}()
+}
+
 // make_unique mila instance
 func New() *Mila {
 	statePath, _ := screen.DefaultWindowStatePath()
@@ -81,6 +105,7 @@ func New() *Mila {
 	m := &Mila{
 		log:             logger.Make("mila"),
 		cloud:           cloudClient,
+		discord:         discordrpc.New(""),
 		updater:         updater.NewManager(updater.Config{}),
 		windowStatePath: statePath,
 	}
@@ -290,6 +315,9 @@ func (m *Mila) Shutdown(ctx context.Context) {
 		_, _ = m.cloud.HeartbeatPresence(shutCtx, "offline", "")
 		cancel()
 		m.cloud.DisconnectQUIC()
+	}
+	if m.discord != nil {
+		m.discord.Close()
 	}
 	if m.trayMgr != nil {
 		m.trayMgr.Close()

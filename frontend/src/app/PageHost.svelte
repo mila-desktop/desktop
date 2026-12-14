@@ -24,7 +24,7 @@
   let wtPlayerPageComponent = $state<Component | null>(loadWatchTogetherPlayerPage.getLoaded());
   const LEAVE_MS = 130;
   const MORPH_MS = 560;
-  const ENTER_SETTLE_MS = 300;
+  const ENTER_SETTLE_MS = 350;
 
   // Pre-mount all main tabs at startup (hidden tabs use visibility/height:0 rather than
   // display:none) so Blink/WebView2 retains layout boxes and GPU image layers with zero tab-switch stutter.
@@ -39,6 +39,7 @@
   let leaveTimer: number | undefined;
   let settleTimer: number | undefined;
   let enterRaf = 0;
+  let enterRaf2 = 0;
   let switchToken = 0;
 
   function clearTimers() {
@@ -47,6 +48,10 @@
     if (enterRaf) {
       window.cancelAnimationFrame(enterRaf);
       enterRaf = 0;
+    }
+    if (enterRaf2) {
+      window.cancelAnimationFrame(enterRaf2);
+      enterRaf2 = 0;
     }
   }
 
@@ -106,17 +111,21 @@
             if (token !== switchToken) return;
             untrack(() => onBeforeEnter?.(next));
             onAfterSettle?.(next);
-          });
-          enterRaf = window.requestAnimationFrame(() => {
-            enterRaf = 0;
-            if (token !== switchToken) return;
-            enterReady = true;
-            settleTimer = window.setTimeout(() => {
-              if (token === switchToken) {
-                isTransitioning = false;
-                onAfterSettle?.(next);
-              }
-            }, ENTER_SETTLE_MS);
+            enterRaf = window.requestAnimationFrame(() => {
+              enterRaf = 0;
+              if (token !== switchToken) return;
+              enterRaf2 = window.requestAnimationFrame(() => {
+                enterRaf2 = 0;
+                if (token !== switchToken) return;
+                enterReady = true;
+                settleTimer = window.setTimeout(() => {
+                  if (token === switchToken) {
+                    isTransitioning = false;
+                    onAfterSettle?.(next);
+                  }
+                }, ENTER_SETTLE_MS);
+              });
+            });
           });
         }, LEAVE_MS);
       }
@@ -197,7 +206,7 @@
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
-    contain: strict;
+    contain: layout style;
   }
 
   .page-slot.is-active {
@@ -231,8 +240,8 @@
   .page-slot.is-animating.is-entered:not(.is-morph-forward):not(.is-morph-back) {
     transform: translate3d(0, 0, 0);
     transition:
-      opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .page-slot.is-active.is-animating.is-morph-forward {

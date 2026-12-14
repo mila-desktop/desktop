@@ -47,6 +47,24 @@
     visibleItems.length === 0 ? 0 : Math.min(activeSlot, visibleItems.length - 1)
   );
   const activeItem = $derived(visibleItems[safeActiveSlot] ?? null);
+  let backdropItem = $state<OnlyOnMilaItem | null>(null);
+
+  $effect(() => {
+    const next = activeItem;
+    if (!next) {
+      backdropItem = null;
+      return;
+    }
+    if (!backdropItem) {
+      backdropItem = next;
+      return;
+    }
+    if (backdropItem.id === next.id) return;
+    const timer = window.setTimeout(() => {
+      backdropItem = next;
+    }, 90);
+    return () => window.clearTimeout(timer);
+  });
 
   function goToPage(nextPage: number) {
     if (pageCount <= 1) return;
@@ -117,16 +135,16 @@
 
 {#if visibleItems.length > 0}
   <section class="only-mila-section">
-    {#if activeItem}
+    {#if backdropItem}
       <div class="only-mila-backdrop" aria-hidden="true">
-        {#key activeItem.id}
+        {#key backdropItem.id}
           <img
-            src={activeItem.backdrop || activeItem.poster}
+            src={backdropItem.backdrop || backdropItem.poster}
             alt=""
             class="only-mila-backdrop-img"
             decoding="async"
-            in:fade={{ duration: 480, easing: cubicOut }}
-            out:fade={{ duration: 380, easing: cubicOut }}
+            in:fade={{ duration: 420, easing: cubicOut }}
+            out:fade={{ duration: 320, easing: cubicOut }}
           />
         {/key}
         <div class="only-mila-backdrop-fade"></div>
@@ -296,6 +314,7 @@
     inset: 0;
     pointer-events: none;
     overflow: hidden;
+    transform: translateZ(0);
   }
 
   .only-mila-backdrop-img {
@@ -392,9 +411,7 @@
     z-index: 1;
     transform: translateZ(0) scale(1);
     will-change: transform;
-    transition:
-      transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 440ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .only-mila-card:first-child {
@@ -408,7 +425,6 @@
   .only-mila-card.is-active {
     z-index: 4;
     transform: translateZ(0) scale(1.09);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.85);
   }
 
   .only-mila-card-img {

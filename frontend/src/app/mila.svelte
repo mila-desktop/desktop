@@ -6,6 +6,7 @@
   import ScrollArea from '../marlakit/scroll/ScrollArea.svelte';
   import PageHost from './PageHost.svelte';
   import PlayerDock from './PlayerDock.svelte';
+  import SearchOverlay from '../section/search/SearchOverlay.svelte';
   import SetupScene from '../section/setup/SetupScene.svelte';
   import { bootState, initBootGate } from './boot.svelte';
   import { bindings, mountBindingsController } from './bindings.svelte';
@@ -124,6 +125,7 @@
   </div>
 
   <!-- global popups (above everything) -->
+  <SearchOverlay />
   <PlayerDock />
 
   {#if setupOpen}

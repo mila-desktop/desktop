@@ -26,6 +26,8 @@ export interface WailsMilaGoBindings {
   SetPipMode?: (pip: boolean) => Promise<void>;
   StartPipDrag?: () => Promise<void>;
   SetTrayPlaying?: (playing: boolean) => Promise<void>;
+  SetDiscordPresence?: (payloadJSON: string) => Promise<void>;
+  ClearDiscordPresence?: () => Promise<void>;
   GetAniSkipTimes?: (malID: number, episode: number) => Promise<string>;
   SaveWindowState?: (
     x: number,

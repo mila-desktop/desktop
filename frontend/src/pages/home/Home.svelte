@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Hero from './hero/Hero.svelte';
+  import ContinueWatchingRow from './components/ContinueWatchingRow.svelte';
   import FigmaRow, { type FigmaRowItem } from './components/FigmaRow.svelte';
   import OnlyOnMila, { type OnlyOnMilaItem } from './components/OnlyOnMila.svelte';
   import { getCachedHomeFeeds, loadHomeFeeds } from '../../api/anime';
@@ -98,6 +99,7 @@
 
   onMount(async () => {
     const feeds = await loadHomeFeeds();
+    if (!feeds || feeds === initial) return;
     popularItems = buildPopularItems(feeds);
     releaseItems = buildReleaseItems(feeds);
     onlyOnMilaItems = buildOnlyOnMilaItems(feeds);
@@ -107,6 +109,7 @@
 <main class="main-wrapper figma-home">
   <Hero />
   <div class="figma-home-rows">
+    <ContinueWatchingRow />
     <FigmaRow title="Popular In Mila" items={popularItems} />
     <FigmaRow title="New Releases" items={releaseItems} />
   </div>

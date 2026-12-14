@@ -14,7 +14,8 @@
 
   const SPOTLIGHT_INTERVAL_MS = 10000;
 
-  let spotlight = $state<HomeSpotlightItem[]>(getCachedHomeFeeds()?.spotlight ?? []);
+  const initialSpotlight = getCachedHomeFeeds()?.spotlight ?? [];
+  let spotlight = $state<HomeSpotlightItem[]>(initialSpotlight);
   let activeIndex = $state(0);
   let isPaused = $state(false);
   let isPlayLoading = $state(false);
@@ -28,7 +29,7 @@
   function restartAutoCycle() {
     window.clearInterval(cycleTimer);
     cycleTimer = window.setInterval(() => {
-      if (isPaused || router.current !== 'home' || spotlight.length <= 1) return;
+      if (isPaused || document.hidden || router.current !== 'home' || spotlight.length <= 1) return;
       activeIndex = (activeIndex + 1) % spotlight.length;
     }, SPOTLIGHT_INTERVAL_MS);
   }
@@ -38,7 +39,7 @@
     const readyFallback = window.setTimeout(() => markHeroMediaReady(), 900);
 
     void loadHomeFeeds().then((feeds) => {
-      if (feeds.spotlight.length > 0) {
+      if (feeds.spotlight.length > 0 && feeds.spotlight !== initialSpotlight) {
         spotlight = feeds.spotlight;
         if (activeIndex >= spotlight.length) activeIndex = 0;
       }
@@ -83,10 +84,12 @@
   }
 
   function handleLogoError(shikiId: number) {
+    if (brokenHeroLogos[shikiId]) return;
     brokenHeroLogos = { ...brokenHeroLogos, [shikiId]: true };
   }
 
   function handleLogoLoad(shikiId: number, img: HTMLImageElement) {
+    if (darkHeroLogos[shikiId]) return;
     if (isDarkTitleLogo(img)) {
       darkHeroLogos = { ...darkHeroLogos, [shikiId]: true };
     }
@@ -215,6 +218,7 @@
     align-items: flex-end;
     background: #040404;
     overflow: hidden;
+    contain: layout style;
     font-family: 'SF Pro', sans-serif;
   }
 
@@ -223,6 +227,7 @@
     inset: 0;
     pointer-events: none;
     overflow: hidden;
+    transform: translateZ(0);
   }
 
   .figma-hero-backdrop-img {
@@ -279,11 +284,11 @@
     object-fit: contain;
     object-position: left bottom;
     display: block;
-    filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.78));
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.72));
   }
 
   .figma-hero-logo-png.is-dark-logo {
-    filter: brightness(0) invert(1) drop-shadow(0 6px 24px rgba(0, 0, 0, 0.85));
+    filter: brightness(0) invert(1) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.78));
   }
 
   .figma-hero-title-fallback {

@@ -36,6 +36,7 @@ import {
   updateNowPlaying,
   updateNowPlayingPosition
 } from './mediaSession';
+import { clearDiscordPresence, syncDiscordPresence } from './discordRpc';
 import {
   createDebouncedStorageWriter,
   registerBeforeCloseFlush,
@@ -293,12 +294,51 @@ export function reportPlaybackProgress(currentTime: number, duration: number, fo
   }
 }
 
+function syncDiscordForCurrentEpisode(force = false): void {
+  const rel = player.release;
+  const art = player.shikiArt;
+  const title = art?.english || art?.name || rel?.title || player.title || player.target?.title || '';
+  if (!rel || !title) {
+    clearDiscordPresence();
+    return;
+  }
+  const ep = rel.episodes[player.episodeIndex];
+  if (!ep) {
+    clearDiscordPresence();
+    return;
+  }
+  const episodeOrdinal = ep.ordinal ?? player.episodeIndex + 1;
+  const imageCandidates = [
+    ep.preview,
+    art?.screenshots?.[0],
+    art?.posterOriginal,
+    art?.posterMain,
+    rel.poster
+  ];
+
+  syncDiscordPresence(
+    {
+      title,
+      episodeOrdinal,
+      episodeName: ep.name,
+      imageCandidates,
+      shikiId: art?.id ?? player.target?.shikiId,
+      releaseAlias: rel.alias ?? player.target?.releaseAlias,
+      playing: player.isPlaying,
+      currentTime: player.liveTime,
+      duration: player.liveDuration > 0 ? player.liveDuration : (ep.duration ?? 0)
+    },
+    force
+  );
+}
+
 function syncNowPlaying(): void {
   const rel = player.release;
   const art = player.shikiArt;
   const title = art?.english || art?.name || rel?.title || player.title || player.target?.title || '';
   if (!rel || !title) {
     updateNowPlaying(null);
+    clearDiscordPresence();
     return;
   }
 
@@ -312,6 +352,7 @@ function syncNowPlaying(): void {
     album: releaseTitle && releaseTitle !== title ? releaseTitle : undefined,
     artwork: art?.posterOriginal || art?.posterMain || rel.poster || ''
   });
+  syncDiscordForCurrentEpisode(false);
 }
 
 function applyPreservedEpisode(
@@ -1096,6 +1137,9 @@ export function notifyLocalPlayerAction(ev: {
     player.liveDuration = ev.duration;
   }
   wtLocalPlaybackListener?.(ev);
+  if (ev.kind === 'seek' || ev.kind === 'play' || ev.kind === 'pause') {
+    syncDiscordForCurrentEpisode(true);
+  }
 }
 
 export function getPlayerPlaybackSnapshot(): {
@@ -1146,6 +1190,7 @@ export function setPlayerPlaying(playing: boolean): void {
   if (playing) {
     player.pipDismissed = false;
   }
+  syncDiscordForCurrentEpisode(true);
 }
 
 export function setPipCorner(corner: PipCorner): void {
@@ -1194,6 +1239,7 @@ export function closeCustomPip(): void {
   player.pipDismissed = true;
   player.isPlaying = false;
   pauseControlCallback?.();
+  clearDiscordPresence();
 }
 
 export function resetPlayer(): void {
@@ -1224,4 +1270,5 @@ export function resetPlayer(): void {
   player.pipManual = false;
   player.pipDismissed = false;
   updateNowPlaying(null);
+  clearDiscordPresence();
 }

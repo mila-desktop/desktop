@@ -58,6 +58,7 @@
   });
   const hasPrev = $derived(Boolean(player.release && player.episodeIndex > 0));
   const hasNext = $derived(Boolean(player.release && player.episodeIndex + 1 < episodes.length));
+  const nextEp = $derived(hasNext ? (episodes[player.episodeIndex + 1] ?? null) : null);
 
   const displayTitle = $derived(
     player.shikiArt?.english || player.shikiArt?.name || player.release?.title || player.title || 'Anime'
@@ -426,6 +427,9 @@
         ending={currentEpisode.ending}
         {hasPrev}
         {hasNext}
+        nextEpisodeTitle={nextEp?.name?.trim() || (nextEp ? `Episode ${nextEp.ordinal}` : '')}
+        nextEpisodeOrdinal={nextEp?.ordinal ?? 0}
+        nextEpisodePreview={nextEp?.preview || backdropUrl}
         hasFallback={player.voices.some((v) => v.id !== player.selectedVoiceId)}
         isPip={isPipVisible}
         keyboardEnabled={Boolean(

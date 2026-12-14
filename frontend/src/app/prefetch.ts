@@ -1,7 +1,7 @@
 import { episodeSources, type PlayableEpisode, type PlayableRelease } from '../api/anime';
 import { normalizeMp4Sources, normalizeQualitySources } from '../marlakit/player/hlsConfig';
 
-export const PREFETCH_PROGRESS_THRESHOLD = 0.8;
+export const PREFETCH_PROGRESS_THRESHOLD = 0.65;
 
 export interface PrefetchContext {
   release: PlayableRelease | null;
@@ -40,13 +40,10 @@ function resolvePlaylistUrl(rawLine: string, baseUrl: string): string | null {
   }
 }
 
-/**
- * Extracts either the highest-quality child variant `.m3u8` URL (master playlist) or the first media segment URL.
- */
 export function parseM3U8NextTarget(
   playlistText: string,
   baseUrl: string
-): { kind: 'variant' | 'segment'; url: string } | null {
+): { kind: 'variant' | 'segment'; url: string; extraSegmentUrl?: string } | null {
   if (!playlistText) return null;
   const lines = playlistText.split(/\r?\n/);
 
@@ -55,6 +52,7 @@ export function parseM3U8NextTarget(
   let bestVariantUrl: string | null = null;
   let pendingBandwidth = -1;
   let initSegmentUrl: string | null = null;
+  const mediaSegments: string[] = [];
 
   for (const raw of lines) {
     const line = raw.trim();
@@ -87,7 +85,15 @@ export function parseM3U8NextTarget(
       continue;
     }
 
-    return { kind: 'segment', url: initSegmentUrl || resolved };
+    mediaSegments.push(resolved);
+    if (mediaSegments.length >= 2) break;
+  }
+
+  if (mediaSegments.length > 0) {
+    if (initSegmentUrl) {
+      return { kind: 'segment', url: initSegmentUrl, extraSegmentUrl: mediaSegments[0] };
+    }
+    return { kind: 'segment', url: mediaSegments[0], extraSegmentUrl: mediaSegments[1] };
   }
 
   if (bestVariantUrl) {
@@ -108,10 +114,9 @@ async function warmStreamUrl(
 
   const isHls = /\.m3u8($|[?#])/i.test(rawUrl) || rawUrl.includes('master.m3u8');
   if (!isHls) {
-    // For direct MP4 streams, warm connection + initial bytes only without pulling full media.
     await fetchFn(rawUrl, {
       method: 'GET',
-      headers: { Range: 'bytes=0-262143' },
+      headers: { Range: 'bytes=0-524287' },
       signal
     }).catch(() => {});
     return;
@@ -130,12 +135,18 @@ async function warmStreamUrl(
       manifestUrl = parsed.url;
       continue;
     }
-    // Warm first media segment (small range/prefix request).
     await fetchFn(parsed.url, {
       method: 'GET',
-      headers: { Range: 'bytes=0-524287' },
+      headers: { Range: 'bytes=0-1048575' },
       signal
     }).catch(() => {});
+    if (parsed.extraSegmentUrl && !signal.aborted) {
+      await fetchFn(parsed.extraSegmentUrl, {
+        method: 'GET',
+        headers: { Range: 'bytes=0-524287' },
+        signal
+      }).catch(() => {});
+    }
     return;
   }
 }
@@ -198,6 +209,12 @@ export class NextEpisodePrefetcher {
     const controller = new AbortController();
     this.controller = controller;
     const fetchFn = this.getFetchFn();
+
+    if (typeof Image !== 'undefined' && nextEp.preview) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = nextEp.preview;
+    }
 
     if (fetchFn) {
       if (primaryUrl) {

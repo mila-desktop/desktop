@@ -18,6 +18,7 @@
   let logoDark = $state(false);
   let seasonMenuOpen = $state(false);
   let logoReqToken = 0;
+  let lastLogoKey = '';
 
   onMount(() => {
     void loadPlayerPage.load();
@@ -131,12 +132,24 @@
     const shikiId = currentShikiId;
     const title = displayTitle;
     const titleEn = player.shikiArt?.english || player.shikiArt?.name || title;
+
+    if (!shikiId && (!title || title === 'Anime')) {
+      lastLogoKey = '';
+      titleLogo = '';
+      logoBroken = false;
+      logoDark = false;
+      return;
+    }
+
+    const nextKey = shikiId > 0 ? `id:${shikiId}` : `t:${title.trim().toLowerCase()}`;
+    if (nextKey === lastLogoKey) return;
+    lastLogoKey = nextKey;
+
     const token = ++logoReqToken;
     titleLogo = '';
     logoBroken = false;
     logoDark = false;
 
-    if (!shikiId && (!title || title === 'Anime')) return;
     void fetchSingleTitleLogo({
       malId: shikiId > 0 ? shikiId : undefined,
       shikiId: shikiId > 0 ? shikiId : undefined,
@@ -486,6 +499,7 @@
     flex-direction: column;
     justify-content: flex-end;
     overflow: hidden;
+    contain: layout style;
   }
 
   .anime-hero-bg {
@@ -493,6 +507,7 @@
     inset: 0;
     pointer-events: none;
     overflow: hidden;
+    transform: translateZ(0);
   }
 
   .anime-hero-bg-img {
@@ -575,11 +590,11 @@
     object-fit: contain;
     object-position: left bottom;
     display: block;
-    filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.78));
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.72));
   }
 
   .anime-logo-png.is-dark-logo {
-    filter: brightness(0) invert(1) drop-shadow(0 6px 24px rgba(0, 0, 0, 0.85));
+    filter: brightness(0) invert(1) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.78));
   }
 
   .anime-title-fallback {
@@ -893,7 +908,10 @@
     font-family: 'SF Pro', sans-serif;
     text-align: left;
     cursor: pointer;
-    transition: background 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 136px;
+    transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .anime-ep-row:hover {

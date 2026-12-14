@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { Bell, Search, Settings } from "lucide";
   import { MorphIcon } from "morphicons/svelte";
   import MilaLogo from "../../themes/MilaLogo.svelte";
@@ -10,6 +11,9 @@
   import FriendsPopup from "../friends/FriendsPopup.svelte";
   import RoomInvitePopup from "../friends/RoomInvitePopup.svelte";
   import { t } from "../../app/i18n.svelte";
+  import { closeSearch, expandSearch, openSearch, search } from "../../app/search.svelte";
+  import { searchGroupedAnime, type SearchGroupItem } from "../../api/anime";
+  import { openWatch } from "../../app/player.svelte";
 
   interface Props {
     hidden?: boolean;
@@ -59,7 +63,108 @@
     auth.user?.name?.trim() || auth.user?.email?.split("@")[0] || t("header.account")
   );
   const userInitial = $derived(userDisplayName.slice(0, 1).toUpperCase());
+
+  let inlineSearchEl = $state<HTMLDivElement | null>(null);
+  let inlineInputEl = $state<HTMLInputElement | null>(null);
+  let quickResults = $state<SearchGroupItem[]>([]);
+  let quickLoading = $state(false);
+  let quickTimer: ReturnType<typeof setTimeout> | null = null;
+  let quickAbort: AbortController | null = null;
+
+  const isInlineOpen = $derived(search.open && !search.expanded);
+
+  $effect(() => {
+    if (isInlineOpen) {
+      void tick().then(() => {
+        inlineInputEl?.focus();
+      });
+    } else {
+      if (quickAbort) {
+        quickAbort.abort();
+        quickAbort = null;
+      }
+      if (quickTimer) {
+        clearTimeout(quickTimer);
+        quickTimer = null;
+      }
+      quickLoading = false;
+    }
+  });
+
+  $effect(() => {
+    if (!isInlineOpen) return;
+    const q = search.query.trim();
+    if (quickTimer) clearTimeout(quickTimer);
+    if (q.length < 2) {
+      if (quickAbort) {
+        quickAbort.abort();
+        quickAbort = null;
+      }
+      quickResults = [];
+      quickLoading = false;
+      return;
+    }
+
+    quickTimer = setTimeout(async () => {
+      if (quickAbort) quickAbort.abort();
+      const ctrl = new AbortController();
+      quickAbort = ctrl;
+      quickLoading = true;
+      try {
+        const res = await searchGroupedAnime(q, { signal: ctrl.signal });
+        if (!ctrl.signal.aborted) {
+          quickResults = res.slice(0, 6);
+        }
+      } catch {
+        if (!ctrl.signal.aborted) quickResults = [];
+      } finally {
+        if (quickAbort === ctrl) {
+          quickLoading = false;
+          quickAbort = null;
+        }
+      }
+    }, 200);
+
+    return () => {
+      if (quickTimer) {
+        clearTimeout(quickTimer);
+        quickTimer = null;
+      }
+    };
+  });
+
+  function openQuickItem(item: SearchGroupItem) {
+    closeSearch();
+    void openWatch(
+      {
+        title: item.title,
+        shikiId: item.shikiId && item.shikiId > 0 ? item.shikiId : undefined,
+        releaseAlias: item.releaseAlias,
+        searchQueries: item.searchQueries
+      },
+      { targetPage: "anime", autoPlay: false }
+    );
+  }
+
+  function handleInlineKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeSearch();
+    } else if (e.key === "Enter" || e.key === "ArrowDown") {
+      e.preventDefault();
+      expandSearch();
+    }
+  }
+
+  function handleWindowPointerDown(e: PointerEvent) {
+    if (!isInlineOpen) return;
+    const target = e.target as Node | null;
+    if (inlineSearchEl && target && inlineSearchEl.contains(target)) return;
+    closeSearch();
+  }
 </script>
+
+<svelte:window onpointerdown={handleWindowPointerDown} />
 
 <header class="header" class:is-hidden={isHidden} class:is-scrolled={scrolled}>
   <div class="header-left">
@@ -136,9 +241,93 @@
     </div>
 
     <div class="header-actions">
-      <button type="button" class="icon-btn" aria-label={t("header.filters")}>
-        <MorphIcon icon={Search} size={18} strokeWidth={1.75} />
-      </button>
+      <div class="inline-search" class:is-open={isInlineOpen} bind:this={inlineSearchEl}>
+        <button
+          type="button"
+          class="icon-btn search-trigger"
+          aria-label={t("header.filters")}
+          onclick={() => {
+            if (isInlineOpen) {
+              inlineInputEl?.focus();
+            } else {
+              openSearch({ expanded: false });
+            }
+          }}
+        >
+          <MorphIcon icon={Search} size={18} strokeWidth={1.75} />
+        </button>
+
+        <div class="inline-search-field">
+          <input
+            bind:this={inlineInputEl}
+            bind:value={search.query}
+            class="inline-search-input"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Search..."
+            aria-label="Search anime"
+            tabindex={isInlineOpen ? 0 : -1}
+            onkeydown={handleInlineKeydown}
+          />
+          <button
+            type="button"
+            class="inline-search-expand"
+            title="Expand search"
+            aria-label="Expand search"
+            tabindex={isInlineOpen ? 0 : -1}
+            onclick={() => expandSearch()}
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M15 3h6v6h-2V6.41l-4.29 4.3-1.42-1.42L17.59 5H15V3zM9 21H3v-6h2v2.59l4.29-4.3 1.42 1.42L6.41 19H9v2z"
+              />
+            </svg>
+          </button>
+        </div>
+
+        {#if isInlineOpen}
+          <span class="inline-loader" class:is-active={quickLoading} aria-hidden="true"></span>
+        {/if}
+
+        {#if isInlineOpen && search.query.trim().length >= 2 && quickResults.length > 0}
+          <div class="inline-dropdown">
+            {#each quickResults as item (item.id)}
+              <button
+                type="button"
+                class="inline-result-row"
+                onclick={() => openQuickItem(item)}
+              >
+                {#if item.poster}
+                  <img
+                    class="inline-result-thumb"
+                    src={item.poster}
+                    alt={item.title}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                {:else}
+                  <div class="inline-result-thumb inline-result-thumb-empty"></div>
+                {/if}
+                <div class="inline-result-meta">
+                  <div class="inline-result-title">{item.title}</div>
+                  <div class="inline-result-sub">
+                    {#if item.episodesTotal && item.episodesTotal > 0}
+                      {item.episodesTotal} ep
+                    {:else if item.year}
+                      {item.year}
+                    {/if}
+                    {#if item.genres?.length}
+                      {item.episodesTotal || item.year ? ' · ' : ''}{item.genres.slice(0, 2).join(' · ')}
+                    {/if}
+                  </div>
+                </div>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
 
       <button type="button" class="icon-btn" aria-label={t("header.friends")}>
         <MorphIcon icon={Bell} size={18} strokeWidth={1.75} />
@@ -346,6 +535,199 @@
   .icon-btn:hover {
     color: #ffffff;
     background: transparent;
+  }
+
+  .search-trigger {
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .inline-search {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    border-bottom: 1px solid transparent;
+    transition: border-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .inline-search.is-open {
+    border-bottom-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .inline-search-field {
+    width: 0;
+    opacity: 0;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+    transition:
+      width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-left 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .inline-search.is-open .inline-search-field {
+    width: clamp(175px, 16vw, 245px);
+    opacity: 1;
+    margin-left: 8px;
+    pointer-events: auto;
+  }
+
+  .inline-search-input {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #ffffff;
+    font-family: 'SF Pro', sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    padding: 0;
+    caret-color: #ffffff;
+  }
+
+  .inline-search-input::placeholder {
+    color: rgba(255, 255, 255, 0.34);
+  }
+
+  .inline-search-expand {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.48);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .inline-search-expand:hover {
+    color: #ffffff;
+  }
+
+  .inline-loader {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+  }
+
+  .inline-loader.is-active {
+    opacity: 1;
+  }
+
+  .inline-loader::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 42%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+    animation: inline-loader-sweep 950ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes inline-loader-sweep {
+    from {
+      transform: translate3d(-110%, 0, 0);
+    }
+    to {
+      transform: translate3d(260%, 0, 0);
+    }
+  }
+
+  .inline-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: clamp(260px, 22vw, 330px);
+    background: linear-gradient(180deg, rgba(4, 4, 4, 0.86) 0%, rgba(4, 4, 4, 0.72) 100%);
+    display: flex;
+    flex-direction: column;
+    z-index: 120;
+    animation: inline-drop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes inline-drop-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, -6px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .inline-result-row {
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .inline-result-row:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .inline-result-thumb {
+    width: 30px;
+    height: 45px;
+    object-fit: cover;
+    flex-shrink: 0;
+    display: block;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .inline-result-thumb-empty {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .inline-result-meta {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .inline-result-title {
+    font-family: 'SF Pro', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .inline-result-sub {
+    font-family: 'SF Pro', sans-serif;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.56);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   @media (max-width: 960px) {
