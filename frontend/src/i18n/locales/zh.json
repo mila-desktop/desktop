@@ -193,7 +193,7 @@
     "resetBtn": "重置",
     "resetDone": "已重置",
     "versionLabel": "当前版本",
-    "versionSubDesktop": "运行于原生 Windows 桌面客户端。",
+    "versionSubDesktop": "运行于原生桌面客户端。",
     "versionSubWeb": "运行于浏览器预览模式。",
     "updatesLabel": "检查更新",
     "updatesSub": "从 GitHub Releases 获取最新版本。",

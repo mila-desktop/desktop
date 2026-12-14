@@ -406,10 +406,11 @@
     width: clamp(540px, 54vw, 720px);
     height: clamp(440px, 58vh, 540px);
     transform: translate3d(-50%, -50%, 0);
-    border-radius: 15px;
+    border-radius: 0;
     background: var(--mila-setup-cardBg, #0c0c0c);
     overflow: hidden;
     -webkit-app-region: drag;
+    --wails-draggable: drag;
     transition:
       width 760ms cubic-bezier(0.22, 1, 0.36, 1),
       height 760ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -512,7 +513,7 @@
 
   .setup-question-title {
     max-width: 560px;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(24px, 2.8vw, 32px);
     font-weight: 700;
     line-height: 1.12;
@@ -525,7 +526,7 @@
   .setup-question-sub {
     max-width: 420px;
     margin-top: 10px;
-    font-family: 'Medeo Sans Display', 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13.5px;
     font-weight: 400;
     line-height: 1.42;
@@ -550,6 +551,7 @@
     justify-content: space-between;
     pointer-events: auto;
     -webkit-app-region: no-drag;
+    --wails-draggable: no-drag;
   }
 
   .stepper-chevron {
@@ -588,7 +590,7 @@
 
   .stepper-value {
     grid-area: 1 / 1;
-    font-family: 'RF Dewi Extended', 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 36px;
     font-weight: 700;
     line-height: 1.05;
@@ -607,6 +609,7 @@
     width: 248px;
     pointer-events: auto;
     -webkit-app-region: no-drag;
+    --wails-draggable: no-drag;
   }
 
   .setup-done-stage {
@@ -621,7 +624,7 @@
   }
 
   .setup-done-title {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(30px, 4vw, 44px);
     font-weight: 700;
     line-height: 1.1;
@@ -640,6 +643,7 @@
     display: grid;
     place-items: center;
     -webkit-app-region: no-drag;
+    --wails-draggable: no-drag;
     animation: setup-footer-in 680ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
   }
 

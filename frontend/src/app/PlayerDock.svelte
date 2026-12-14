@@ -415,7 +415,7 @@
         dubVoiceId={player.dubVoiceId}
         dubOffsetSec={player.dubOffsetSec}
         poster={currentEpisode.preview || backdropUrl}
-        title={`Episode ${currentEpisode.ordinal}`}
+        title={currentEpisode.name?.trim() || `Episode ${currentEpisode.ordinal}`}
         subtitle={isPipVisible ? displayTitle : ''}
         autoplay={player.autoplay}
         initialTime={player.resumeTime}
@@ -496,23 +496,22 @@
     z-index: 9400;
     width: clamp(340px, 27vw, 436px);
     aspect-ratio: 16 / 9;
-    border-radius: 18px;
+    border-radius: 0;
     overflow: hidden;
-    clip-path: inset(0 round 18px);
-    background: #070707;
-    box-shadow:
-      0 24px 60px rgba(0, 0, 0, 0.78),
-      0 6px 20px rgba(0, 0, 0, 0.52);
+    clip-path: none;
+    background: #040404;
+    border: none;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
     opacity: 0;
     pointer-events: none;
-    transform: translate3d(0, 14px, 0) scale(0.95);
+    transform: translate3d(0, 14px, 0) scale(0.96);
     transition:
-      opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-      top 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      right 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      bottom 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      left 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      right 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      bottom 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      left 340ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .pip-floating-shell.is-visible {
@@ -526,8 +525,9 @@
     width: 100vw !important;
     height: 100vh !important;
     aspect-ratio: auto !important;
-    border-radius: 15px !important;
-    clip-path: inset(0 round 15px) !important;
+    border-radius: 0 !important;
+    border: none !important;
+    clip-path: none !important;
     box-shadow: none !important;
     transform: none !important;
     transition: none !important;

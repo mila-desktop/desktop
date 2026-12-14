@@ -17,9 +17,9 @@
   },
   "nav": {
     "home": "Home",
-    "library": "Library",
-    "news": "News",
-    "watchTogether": "Watch Together"
+    "library": "My List",
+    "news": "New & Popular",
+    "watchTogether": "Co-Watch"
   },
   "header": {
     "searchPlaceholder": "Search something...",
@@ -193,7 +193,7 @@
     "resetBtn": "Reset",
     "resetDone": "Restored",
     "versionLabel": "Version",
-    "versionSubDesktop": "Running native Windows desktop build.",
+    "versionSubDesktop": "Running native desktop build.",
     "versionSubWeb": "Running in browser preview mode.",
     "updatesLabel": "Application updates",
     "updatesSub": "Check GitHub releases for the latest build.",

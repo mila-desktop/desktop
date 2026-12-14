@@ -85,18 +85,21 @@ export async function refreshWindowCornerState(): Promise<boolean> {
     Boolean(window.matchMedia?.('(display-mode: fullscreen)').matches) ||
     bindings.appFullscreen;
 
-  if (!sharp && bindings.isApp && window.screen) {
-    if (
-      window.innerWidth >= window.screen.width - 2 &&
-      window.innerHeight >= window.screen.height - 2
-    ) {
-      sharp = true;
-    }
-    if (!sharp && typeof runtime?.WindowIsFullscreen === 'function') {
+  if (!sharp && bindings.isApp) {
+    if (typeof runtime?.WindowIsFullscreen === 'function') {
       sharp = Boolean(await runtime.WindowIsFullscreen().catch(() => false));
     }
     if (!sharp && typeof runtime?.WindowIsMaximised === 'function') {
       sharp = Boolean(await runtime.WindowIsMaximised().catch(() => false));
+    }
+    if (!sharp && window.screen && typeof runtime?.WindowIsFullscreen !== 'function') {
+      const dpr = window.devicePixelRatio || 1;
+      if (
+        window.innerWidth * dpr >= window.screen.width - 2 &&
+        window.innerHeight * dpr >= window.screen.height - 2
+      ) {
+        sharp = true;
+      }
     }
   }
 
@@ -315,6 +318,134 @@ export function triggerBinding(id: BindingActionId): void | boolean | Promise<vo
   return found?.handler();
 }
 
+function isLinuxDesktopApp(): boolean {
+  if (typeof window === 'undefined' || !detectDesktopApp()) return false;
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const plat = `${nav?.platform ?? ''} ${nav?.userAgent ?? ''}`.toLowerCase();
+  return plat.includes('linux') && !plat.includes('android');
+}
+
+function mountLinuxFramelessResize(): () => void {
+  if (!isLinuxDesktopApp() || typeof document === 'undefined') {
+    return () => {};
+  }
+
+  const w = window as unknown as {
+    WailsInvoke?: (msg: string) => void;
+    wails?: {
+      flags?: {
+        enableResize?: boolean;
+        resizeEdge?: string;
+      };
+    };
+  };
+
+  // Wails' built-in runtime checks `window.outerWidth - e.clientX` which breaks whenever
+  // WebKitGTK devicePixelRatio != 1 (outerWidth is in GDK units while clientX is in CSS px)
+  // and hijacks clicks on interactive controls near window edges. Disable it and use CSS-px bounds.
+  const flags = w.wails?.flags;
+  if (flags) {
+    flags.resizeEdge = undefined;
+    try {
+      Object.defineProperty(flags, 'enableResize', {
+        configurable: true,
+        enumerable: true,
+        get: () => false,
+        set: () => {}
+      });
+    } catch {
+      flags.enableResize = false;
+    }
+  }
+
+  const RESIZE_EDGE_PX = 4;
+  const INTERACTIVE_SELECTOR =
+    'button, a, input, textarea, select, [role="button"], [role="tab"], [role="slider"], [role="option"], [role="menuitem"], [contenteditable="true"], .win-btn, .marlakit-scroll-track, .marlakit-scroll-thumb, [data-no-resize]';
+
+  let activeEdge: string | null = null;
+
+  const setCursor = (next: string | null) => {
+    if (next === activeEdge) return;
+    activeEdge = next;
+    document.documentElement.style.cursor = next ?? '';
+  };
+
+  const resolveEdge = (e: MouseEvent): string | null => {
+    if (bindings.isWindowSharp || bindings.osPipActive) {
+      return null;
+    }
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    if (vw <= 0 || vh <= 0) return null;
+
+    const left = e.clientX >= 0 && e.clientX < RESIZE_EDGE_PX;
+    const right = e.clientX <= vw && vw - e.clientX < RESIZE_EDGE_PX;
+    const top = e.clientY >= 0 && e.clientY < RESIZE_EDGE_PX;
+    const bottom = e.clientY <= vh && vh - e.clientY < RESIZE_EDGE_PX;
+    if (!left && !right && !top && !bottom) {
+      return null;
+    }
+
+    if (e.target instanceof Element && e.target.closest(INTERACTIVE_SELECTOR)) {
+      return null;
+    }
+
+    if (right && bottom) return 'se-resize';
+    if (left && bottom) return 'sw-resize';
+    if (left && top) return 'nw-resize';
+    if (top && right) return 'ne-resize';
+    if (left) return 'w-resize';
+    if (top) return 'n-resize';
+    if (bottom) return 's-resize';
+    if (right) return 'e-resize';
+    return null;
+  };
+
+  const onResizeMouseMove = (e: MouseEvent) => {
+    if (e.buttons !== 0) return;
+    setCursor(resolveEdge(e));
+  };
+
+  const onResizeMouseDown = (e: MouseEvent) => {
+    if (e.button !== 0) return;
+    if (w.wails?.flags) {
+      w.wails.flags.resizeEdge = undefined;
+    }
+    const edge = resolveEdge(e);
+    if (!edge) {
+      setCursor(null);
+      return;
+    }
+    if (typeof w.WailsInvoke === 'function') {
+      e.preventDefault();
+      e.stopPropagation();
+      w.WailsInvoke('resize:' + edge);
+    }
+  };
+
+  const clearResize = () => {
+    if (w.wails?.flags) {
+      w.wails.flags.resizeEdge = undefined;
+    }
+    setCursor(null);
+  };
+
+  window.addEventListener('mousemove', onResizeMouseMove, { passive: true });
+  window.addEventListener('mousedown', onResizeMouseDown, { capture: true });
+  window.addEventListener('mouseup', clearResize, { passive: true });
+  window.addEventListener('blur', clearResize);
+  document.documentElement.addEventListener('mouseleave', clearResize);
+
+  return () => {
+    window.removeEventListener('mousemove', onResizeMouseMove);
+    window.removeEventListener('mousedown', onResizeMouseDown, { capture: true });
+    window.removeEventListener('mouseup', clearResize);
+    window.removeEventListener('blur', clearResize);
+    document.documentElement.removeEventListener('mouseleave', clearResize);
+    clearResize();
+  };
+}
+
 export function mountBindingsController(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};
@@ -495,6 +626,8 @@ export function mountBindingsController(): () => void {
       .catch(() => {});
   }
 
+  const unmountLinuxResize = mountLinuxFramelessResize();
+
   window.addEventListener('mousedown', onMouseDown, { capture: true });
   window.addEventListener('mouseup', onMouseUp, { capture: true });
   window.addEventListener('auxclick', onAuxClick, { capture: true });
@@ -508,6 +641,7 @@ export function mountBindingsController(): () => void {
   window.addEventListener('pagehide', onBeforeCloseFlush);
 
   return () => {
+    unmountLinuxResize();
     offWailsBeforeClose?.();
     offDeepLink?.();
     offTrayPlay?.();

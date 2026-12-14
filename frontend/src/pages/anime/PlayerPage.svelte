@@ -1,74 +1,26 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
   import { MorphIcon } from 'morphicons/svelte';
-  import {
-    ArrowLeft,
-    ArrowUp,
-    ArrowDown,
-    Clock,
-    EyeOff,
-    LayoutGrid,
-    LayoutList,
-    ListOrdered,
-    PictureInPicture2,
-    RefreshCw,
-    HardDriveDownload
-  } from 'lucide';
+  import { PictureInPicture2, RefreshCw } from 'lucide';
 
   import MainButton from '../../marlakit/button/MainButton.svelte';
   import SecondButton from '../../marlakit/button/SecondButton.svelte';
-  import EpisodeThumb from './EpisodeThumb.svelte';
-  import TorrentPopup from './TorrentPopup.svelte';
-  import type { TorrentSearchItem } from '../../api/providers/torrent';
-  import { episodeProgressMap, getEpisodeProgress } from '../../app/history.svelte';
+  import { pickArtworkDescription, type AnimeSeasonEntry } from '../../api/anime';
   import { goBack } from '../../app/router.svelte';
   import {
     expandCustomPip,
-    openTorrentStream,
     player,
     retryWatch,
     selectEpisode,
-    setInlinePlayerStage
+    setInlinePlayerStage,
+    switchSeason
   } from '../../app/player.svelte';
   import { t } from '../../app/i18n.svelte';
-  import { setSettingPref, settingsState } from '../../app/settings.svelte';
 
-  const EP_PAGE_SIZE = 16;
-  const EP_VIEW_MODE_KEY = 'mila.anime.episodesViewMode';
-
-  type EpSortKey = 'order' | 'duration' | 'unwatched';
-
-  function readSavedViewMode(key: string, fallback: 'grid' | 'list'): 'grid' | 'list' {
-    if (typeof localStorage === 'undefined') return fallback;
-    return localStorage.getItem(key) === 'list' ? 'list' : 'grid';
-  }
-
-  let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 1440);
   let playerSectionEl = $state<HTMLElement | null>(null);
   let inlineStageEl = $state<HTMLDivElement | null>(null);
-
-  let epViewMode = $state<'grid' | 'list'>(settingsState.episodesView || readSavedViewMode(EP_VIEW_MODE_KEY, 'grid'));
-  $effect(() => {
-    epViewMode = settingsState.episodesView;
-  });
-  let epSortBy = $state<EpSortKey>('order');
-  let epSortDir = $state<'asc' | 'desc'>('asc');
-  let epRangeIndex = $state(0);
-
-  let torrentsOpen = $state(false);
-  let torrentsLoading = $state(false);
-  let torrentsError = $state('');
-  let torrentResults = $state<TorrentSearchItem[]>([]);
-  let torrentResultsFor = $state('');
-  let torrentReqToken = 0;
-
-  const currentShikiId = $derived(player.shikiArt?.id ?? player.target?.shikiId ?? 0);
-
-  const displayTitle = $derived(
-    player.shikiArt?.english || player.shikiArt?.name || player.release?.title || player.title || 'Anime'
-  );
+  let seasonMenuOpen = $state(false);
 
   const posterUrl = $derived(
     player.shikiArt?.posterOriginal ||
@@ -78,533 +30,330 @@
   );
 
   const backdropUrl = $derived(
-    player.shikiArt?.screenshots[0] ||
+    player.shikiArt?.screenshots?.[0] ||
       player.release?.banner ||
       posterUrl
   );
 
-  const galleryShots = $derived((player.shikiArt?.screenshots ?? []).slice(0, 6));
+  const descriptionText = $derived(
+    pickArtworkDescription(player.shikiArt) || ''
+  );
+
   const episodes = $derived(player.release?.episodes ?? []);
   const currentEpisode = $derived(episodes[player.episodeIndex] ?? null);
 
+  const activeSeasonIndex = $derived.by(() => {
+    if (player.seasons.length === 0) return 0;
+    const relId = player.release?.id;
+    const relAlias = player.release?.alias;
+    const idx = player.seasons.findIndex(
+      (s) => (relId != null && s.id === relId) || (relAlias && s.alias === relAlias)
+    );
+    return idx >= 0 ? idx : 0;
+  });
+
+  const seasonLabel = $derived.by(() => {
+    if (player.seasons.length > 0) {
+      const current = player.seasons[activeSeasonIndex];
+      return current?.shortLabel || `Season ${activeSeasonIndex + 1}`;
+    }
+    return 'Season 1';
+  });
+
   $effect(() => {
-    setInlinePlayerStage(inlineStageEl);
+    const slot = inlineStageEl;
+    setInlinePlayerStage(slot);
     return () => {
-      setInlinePlayerStage(null);
-    };
-  });
-
-  function gridCornerFlags(index: number, total: number, cols: number) {
-    if (total <= 0) {
-      return { tl: false, tr: false, bl: false, br: false };
-    }
-    const safeCols = Math.max(1, cols);
-    const col = index % safeCols;
-    const row = Math.floor(index / safeCols);
-    const lastRow = Math.floor((total - 1) / safeCols);
-    return {
-      tl: index === 0,
-      tr: index === Math.min(safeCols - 1, total - 1),
-      bl: row === lastRow && col === 0,
-      br: index === total - 1
-    };
-  }
-
-  const epCols = $derived(viewportW <= 960 ? 2 : viewportW <= 1220 ? 3 : 4);
-
-  const sortedEpisodes = $derived.by(() => {
-    const dir = epSortDir === 'asc' ? 1 : -1;
-    const list = episodes.map((ep, idx) => ({ ep, idx }));
-    if (epSortBy === 'order' && epSortDir === 'asc') {
-      return list;
-    }
-    if (epSortBy === 'unwatched') {
-      episodeProgressMap.items;
-      return [...list].sort((a, b) => {
-        const wa = getEpProgressInfo(a.idx, a.ep.ordinal).watched ? 1 : 0;
-        const wb = getEpProgressInfo(b.idx, b.ep.ordinal).watched ? 1 : 0;
-        if (wa !== wb) return (wa - wb) * dir;
-        return a.ep.ordinal - b.ep.ordinal;
-      });
-    }
-    if (epSortBy === 'duration') {
-      return [...list].sort((a, b) => {
-        const da = a.ep.duration || 0;
-        const db = b.ep.duration || 0;
-        if (da !== db) return (da - db) * dir;
-        return a.ep.ordinal - b.ep.ordinal;
-      });
-    }
-    return [...list].sort((a, b) => (a.ep.ordinal - b.ep.ordinal) * dir);
-  });
-
-  const episodeRanges = $derived.by(() => {
-    if (sortedEpisodes.length <= EP_PAGE_SIZE) return [];
-    const ranges: Array<{ label: string; start: number; end: number }> = [];
-    for (let start = 0; start < sortedEpisodes.length; start += EP_PAGE_SIZE) {
-      const end = Math.min(start + EP_PAGE_SIZE, sortedEpisodes.length);
-      if (epSortBy === 'order' && epSortDir === 'asc') {
-        const firstOrd = sortedEpisodes[start]?.ep.ordinal ?? start + 1;
-        const lastOrd = sortedEpisodes[end - 1]?.ep.ordinal ?? end;
-        ranges.push({ label: `${firstOrd}–${lastOrd}`, start, end });
-      } else {
-        ranges.push({ label: `${start + 1}–${end}`, start, end });
+      if (player.inlineStageEl === slot) {
+        setInlinePlayerStage(null);
       }
-    }
-    return ranges;
-  });
-
-  const visibleEpisodes = $derived.by(() => {
-    if (episodeRanges.length === 0) {
-      return sortedEpisodes;
-    }
-    const range = episodeRanges[epRangeIndex] ?? episodeRanges[0];
-    return sortedEpisodes.slice(range.start, range.end);
-  });
-
-  const episodeFallbackImages = $derived.by(() => {
-    const out: string[] = [];
-    for (const url of [...galleryShots, backdropUrl, posterUrl]) {
-      const clean = url?.trim();
-      if (clean && !out.includes(clean)) {
-        out.push(clean);
-      }
-    }
-    return out;
-  });
-
-  $effect(() => {
-    if (episodes.length > EP_PAGE_SIZE) {
-      epRangeIndex = Math.floor(player.episodeIndex / EP_PAGE_SIZE);
-    } else {
-      epRangeIndex = 0;
-    }
-  });
-
-  $effect(() => {
-    void currentShikiId;
-    void player.target?.releaseAlias;
-    torrentReqToken += 1;
-    torrentsLoading = false;
-    torrentsOpen = false;
-    torrentResults = [];
-    torrentResultsFor = '';
-    torrentsError = '';
-    epSortBy = 'order';
-    epSortDir = 'asc';
-    epRangeIndex = 0;
+    };
   });
 
   onDestroy(() => {
-    torrentReqToken += 1;
-    torrentResults = [];
+    setInlinePlayerStage(null);
   });
-
-  function toggleEpSort(key: EpSortKey) {
-    if (epSortBy === key) {
-      epSortDir = epSortDir === 'asc' ? 'desc' : 'asc';
-    } else {
-      epSortBy = key;
-      epSortDir = 'asc';
-    }
-    epRangeIndex = 0;
-  }
-
-  function setEpisodeViewMode(mode: 'grid' | 'list') {
-    if (epViewMode === mode) return;
-    epViewMode = mode;
-    setSettingPref('episodesView', mode, EP_VIEW_MODE_KEY);
-  }
-
-  function getEpProgressInfo(epIdx: number, ordinal: number) {
-    episodeProgressMap.items;
-    const ep = episodes[epIdx];
-    const entry = getEpisodeProgress(
-      {
-        shikiId: currentShikiId || undefined,
-        releaseAlias: player.release?.alias ?? player.target?.releaseAlias,
-        title: displayTitle
-      },
-      ordinal
-    );
-    if (!entry) return { ratio: 0, watched: false, currentTime: 0 };
-    const dur = entry.duration > 0 ? entry.duration : ep?.duration ?? 0;
-    const ratio = dur > 0 ? Math.min(1, Math.max(0, entry.currentTime / dur)) : 0;
-    return {
-      ratio: entry.watched && ratio < 0.85 ? 1 : ratio,
-      watched: entry.watched || ratio >= 0.85,
-      currentTime: entry.currentTime
-    };
-  }
 
   function scrollToPlayer() {
     playerSectionEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function handleChooseEpisode(index: number) {
-    selectEpisode(index);
-    scrollToPlayer();
+  function formatDurationMin(rawSec?: number | null): string {
+    const sec = rawSec && rawSec > 0 ? rawSec : 0;
+    if (sec >= 60) return `${Math.round(sec / 60)}m`;
+    return '24m';
   }
 
-  async function toggleTorrentsDrawer() {
-    torrentsOpen = !torrentsOpen;
-    if (!torrentsOpen) {
-      torrentReqToken += 1;
-      torrentsLoading = false;
+  function handleSelectSeason(season: AnimeSeasonEntry) {
+    seasonMenuOpen = false;
+    void switchSeason(season);
+  }
+
+  let selectedArcIndex = $state(0);
+  const useArcs = $derived(player.seasons.length <= 1 && player.arcs.length > 1);
+  const activeArc = $derived(
+    useArcs ? (player.arcs[selectedArcIndex] ?? player.arcs[0] ?? null) : null
+  );
+
+  $effect(() => {
+    if (!useArcs) {
+      selectedArcIndex = 0;
       return;
     }
-    const key = `${player.shikiArt?.id ?? 0}:${displayTitle}`;
-    if (torrentResultsFor === key && torrentResults.length > 0) return;
-
-    const reqToken = ++torrentReqToken;
-    torrentsLoading = true;
-    torrentsError = '';
-    try {
-      const q = (player.shikiArt?.english || player.shikiArt?.name || displayTitle || '').trim();
-      const libId = player.release?.provider === 'aniliberty' ? player.release.id : 0;
-      const { searchTorrents } = await import('../../api/providers/torrent');
-      const items = await searchTorrents(q, libId);
-      if (reqToken !== torrentReqToken) return;
-      torrentResults = items;
-      torrentResultsFor = key;
-    } catch (err) {
-      if (reqToken !== torrentReqToken) return;
-      torrentsError = err instanceof Error ? err.message : 'Failed to search torrents';
-    } finally {
-      if (reqToken === torrentReqToken) {
-        torrentsLoading = false;
-      }
+    const curOrd = currentEpisode?.ordinal ?? player.episodeIndex + 1;
+    const found = player.arcs.findIndex((a) => curOrd >= a.from && curOrd <= a.to);
+    if (found >= 0) {
+      selectedArcIndex = found;
     }
-  }
+  });
 
-  async function handleLaunchTorrent(item: TorrentSearchItem | string) {
-    torrentsOpen = false;
-    await openTorrentStream(item);
-    scrollToPlayer();
-  }
+  const displayedEpisodes = $derived.by(() => {
+    const indexed = episodes.map((ep, index) => ({ ep, index }));
+    if (!useArcs || !activeArc) return indexed;
+    const filtered = indexed.filter(({ ep, index }) => {
+      const ord = ep.ordinal > 0 ? ep.ordinal : index + 1;
+      return ord >= activeArc.from && ord <= activeArc.to;
+    });
+    return filtered.length > 0 ? filtered : indexed;
+  });
 </script>
 
-<svelte:window bind:innerWidth={viewportW} />
+<main class="main-wrapper figma-player-page">
+  <section class="player-stage-section" bind:this={playerSectionEl} aria-label="Video player">
+    <div class="player-top-drag" aria-hidden="true"></div>
 
-<div class="player-page">
-  <section
-    class="player-section"
-    bind:this={playerSectionEl}
-    aria-label="Video player"
-  >
-    <div class="player-frame-wrap">
-      <div class="player-stage">
-        <div class="player-top-drag" aria-hidden="true"></div>
+    <button type="button" class="player-back-btn" aria-label={t('anime.back')} onclick={() => goBack()}>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+        <path d="M15 18L9 12L15 6" />
+      </svg>
+    </button>
 
-        {#if player.loading}
-          <div class="stage-state" role="status" aria-label={t('anime.loading')} transition:fade={{ duration: 180 }}>
-            <div class="spinner" aria-hidden="true"></div>
-          </div>
-        {:else if player.error}
-          <div class="stage-state stage-error">
-            <p class="error-text">{player.error}</p>
-            <MainButton onclick={retryWatch}>
-              {#snippet icon()}
-                <MorphIcon icon={RefreshCw} size={15} strokeWidth={2} />
-              {/snippet}
-              {t('anime.retry')}
-            </MainButton>
-          </div>
-        {:else if currentEpisode}
-          <div
-            class="player-inline-slot"
-            class:is-hidden={player.pipMode && !player.pipDismissed}
-            bind:this={inlineStageEl}
-          ></div>
-          {#if player.pipMode && !player.pipDismissed}
-            <div class="stage-state" transition:fade={{ duration: 180 }}>
-              <span>Playing in Picture-in-Picture</span>
-              <SecondButton onclick={expandCustomPip}>
-                {#snippet icon()}
-                  <MorphIcon icon={PictureInPicture2} size={15} strokeWidth={2} />
-                {/snippet}
-                Return to player
-              </SecondButton>
-            </div>
-          {/if}
-        {:else}
-          <div class="stage-state">
-            <span>Select a title with Watch to begin playback.</span>
-          </div>
-        {/if}
+    {#if player.loading}
+      <div class="stage-state" role="status" aria-label={t('anime.loading')} transition:fade={{ duration: 200 }}>
+        <div class="spinner" aria-hidden="true"></div>
       </div>
-    </div>
+    {:else if player.error}
+      <div class="stage-state">
+        <p class="error-text">{player.error}</p>
+        <MainButton onclick={retryWatch}>
+          {#snippet icon()}
+            <MorphIcon icon={RefreshCw} size={15} strokeWidth={2} />
+          {/snippet}
+          {t('anime.retry')}
+        </MainButton>
+      </div>
+    {:else if currentEpisode}
+      <div
+        class="player-inline-slot"
+        class:is-hidden={player.pipMode && !player.pipDismissed}
+        bind:this={inlineStageEl}
+      ></div>
+      {#if player.pipMode && !player.pipDismissed}
+        <div class="stage-state" transition:fade={{ duration: 200 }}>
+          <span>Playing in Picture-in-Picture</span>
+          <SecondButton onclick={expandCustomPip}>
+            {#snippet icon()}
+              <MorphIcon icon={PictureInPicture2} size={15} strokeWidth={2} />
+            {/snippet}
+            Return to player
+          </SecondButton>
+        </div>
+      {/if}
+    {:else}
+      <div class="stage-state">
+        <span>Select an episode to begin playback.</span>
+      </div>
+    {/if}
   </section>
 
-  <div class="player-body">
-    {#if episodes.length > 0}
-      <section class="episodes-section" aria-label="Episodes">
-        <div class="section-head">
-          <div class="section-head-left">
+  <section class="player-episodes-section" aria-label="Episodes">
+    <div class="player-episodes-head">
+      <h2 class="player-episodes-title">Episodes</h2>
+
+      <div class="player-episodes-actions">
+        <div class="player-season-wrap">
+          {#if player.seasons.length > 1}
             <button
               type="button"
-              class="episodes-back-btn"
-              onclick={goBack}
-              aria-label={t('anime.back')}
-              title={t('anime.back')}
+              class="player-season-btn"
+              aria-expanded={seasonMenuOpen}
+              onclick={() => {
+                seasonMenuOpen = !seasonMenuOpen;
+              }}
             >
-              <MorphIcon icon={ArrowLeft} size={18} strokeWidth={2} />
+              <span>{seasonLabel}</span>
+              <svg
+                class="player-season-chevron"
+                class:is-open={seasonMenuOpen}
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="square"
+              >
+                <path d="M6 9L12 15L18 9" />
+              </svg>
             </button>
-            <h2 class="section-heading">{t('anime.episodes')}</h2>
-            <span class="section-count">{episodes.length}</span>
-          </div>
 
-          <div class="range-tabs" role="tablist" aria-label="Episode controls">
-            {#if episodeRanges.length > 1}
-              {#each episodeRanges as range, i (range.label)}
-                <button
-                  type="button"
-                  class="range-pill"
-                  class:is-active={epRangeIndex === i}
-                  onclick={() => { epRangeIndex = i; }}
-                >
-                  {range.label}
-                </button>
-              {/each}
+            {#if seasonMenuOpen}
+              <div class="player-season-menu" role="listbox">
+                {#each player.seasons as season, sIdx (season.id)}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={sIdx === activeSeasonIndex}
+                    class="player-season-option"
+                    class:is-active={sIdx === activeSeasonIndex}
+                    onclick={() => handleSelectSeason(season)}
+                  >
+                    {season.shortLabel || season.title || `Season ${sIdx + 1}`}
+                  </button>
+                {/each}
+              </div>
             {/if}
-
-            <div class="lib-sort-group" role="group" aria-label="Sort episodes">
-              <button
-                type="button"
-                class="sort-chip-btn"
-                class:active={epSortBy === 'order'}
-                aria-label="Order"
-                title="Order"
-                onclick={() => toggleEpSort('order')}
-              >
-                <MorphIcon icon={ListOrdered} size={14} strokeWidth={1.85} />
-                {#if epSortBy === 'order'}
-                  <MorphIcon
-                    icon={epSortDir === 'asc' ? ArrowUp : ArrowDown}
-                    size={11}
-                    strokeWidth={2.2}
-                    spring="snappy"
-                  />
-                {/if}
-              </button>
-              <button
-                type="button"
-                class="sort-chip-btn"
-                class:active={epSortBy === 'duration'}
-                aria-label="Duration"
-                title="Duration"
-                onclick={() => toggleEpSort('duration')}
-              >
-                <MorphIcon icon={Clock} size={14} strokeWidth={1.85} />
-                {#if epSortBy === 'duration'}
-                  <MorphIcon
-                    icon={epSortDir === 'asc' ? ArrowUp : ArrowDown}
-                    size={11}
-                    strokeWidth={2.2}
-                    spring="snappy"
-                  />
-                {/if}
-              </button>
-              <button
-                type="button"
-                class="sort-chip-btn"
-                class:active={epSortBy === 'unwatched'}
-                aria-label="Unwatched"
-                title="Unwatched"
-                onclick={() => toggleEpSort('unwatched')}
-              >
-                <MorphIcon icon={EyeOff} size={14} strokeWidth={1.85} />
-                {#if epSortBy === 'unwatched'}
-                  <MorphIcon
-                    icon={epSortDir === 'asc' ? ArrowUp : ArrowDown}
-                    size={11}
-                    strokeWidth={2.2}
-                    spring="snappy"
-                  />
-                {/if}
-              </button>
-            </div>
-
+          {:else if useArcs && activeArc}
             <button
               type="button"
-              class="range-pill torrent-toggle-pill"
-              class:is-active={torrentsOpen || player.release?.provider === 'torrent'}
-              onclick={() => void toggleTorrentsDrawer()}
+              class="player-season-btn"
+              aria-expanded={seasonMenuOpen}
+              onclick={() => {
+                seasonMenuOpen = !seasonMenuOpen;
+              }}
             >
-              <MorphIcon icon={HardDriveDownload} size={14} strokeWidth={1.9} />
-              <span>Torrents</span>
+              <span>Arc: {activeArc.name}</span>
+              <svg
+                class="player-season-chevron"
+                class:is-open={seasonMenuOpen}
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="square"
+              >
+                <path d="M6 9L12 15L18 9" />
+              </svg>
             </button>
 
-            <div class="ep-view-modes" class:is-grid={epViewMode === 'grid'} role="group" aria-label="Episodes layout">
-              <div class="ep-view-pill" aria-hidden="true"></div>
-              <button
-                type="button"
-                class="ep-view-btn"
-                class:active={epViewMode === 'list'}
-                aria-label="List view"
-                aria-pressed={epViewMode === 'list'}
-                onclick={() => setEpisodeViewMode('list')}
-              >
-                <MorphIcon icon={LayoutList} size={17} strokeWidth={1.7} />
-              </button>
-              <button
-                type="button"
-                class="ep-view-btn"
-                class:active={epViewMode === 'grid'}
-                aria-label="Grid view"
-                aria-pressed={epViewMode === 'grid'}
-                onclick={() => setEpisodeViewMode('grid')}
-              >
-                <MorphIcon icon={LayoutGrid} size={17} strokeWidth={1.7} />
-              </button>
-            </div>
-          </div>
+            {#if seasonMenuOpen}
+              <div class="player-season-menu is-arc-menu" role="listbox">
+                {#each player.arcs as arc, aIdx (arc.index)}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={aIdx === selectedArcIndex}
+                    class="player-season-option is-arc-option"
+                    class:is-active={aIdx === selectedArcIndex}
+                    onclick={() => {
+                      selectedArcIndex = aIdx;
+                      seasonMenuOpen = false;
+                    }}
+                  >
+                    <span class="player-arc-name">Arc {arc.index}: {arc.name}</span>
+                    <span class="player-arc-range">{arc.from}–{arc.to}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            <span class="player-season-static">{seasonLabel}</span>
+          {/if}
         </div>
+      </div>
+    </div>
 
-        {#if epViewMode === 'grid'}
-          <div class="episodes-grid" in:fade={{ duration: 180, easing: cubicOut }}>
-            {#each visibleEpisodes as entry, i (entry.ep.id)}
-              {@const epProg = getEpProgressInfo(entry.idx, entry.ep.ordinal)}
-              {@const corners = gridCornerFlags(i, visibleEpisodes.length, epCols)}
-              <EpisodeThumb
-                episode={entry.ep}
-                index={entry.idx}
-                variant="grid"
-                isCurrent={entry.idx === player.episodeIndex}
-                isWatched={epProg.watched}
-                progressRatio={epProg.ratio}
-                cornerTL={corners.tl}
-                cornerTR={corners.tr}
-                cornerBL={corners.bl}
-                cornerBR={corners.br}
-                fallbackImages={episodeFallbackImages}
-                onchoose={() => handleChooseEpisode(entry.idx)}
-              />
-            {/each}
-          </div>
-        {:else}
-          <div class="episodes-list" in:fade={{ duration: 180, easing: cubicOut }}>
-            {#each visibleEpisodes as entry (entry.ep.id)}
-              {@const epProg = getEpProgressInfo(entry.idx, entry.ep.ordinal)}
-              <EpisodeThumb
-                episode={entry.ep}
-                index={entry.idx}
-                variant="list"
-                isCurrent={entry.idx === player.episodeIndex}
-                isWatched={epProg.watched}
-                progressRatio={epProg.ratio}
-                cornerTL={true}
-                cornerBL={true}
-                fallbackImages={episodeFallbackImages}
-                onchoose={() => handleChooseEpisode(entry.idx)}
-              />
-            {/each}
-          </div>
-        {/if}
-      </section>
+    {#if episodes.length > 0}
+      <div class="player-episodes-list">
+        {#each displayedEpisodes as { ep, index } (ep.id ?? ep.ordinal ?? index)}
+          {@const epDesc = ep.description || descriptionText}
+          <button
+            type="button"
+            class="player-ep-row"
+            class:is-active={index === player.episodeIndex}
+            onclick={() => {
+              selectEpisode(index);
+              scrollToPlayer();
+            }}
+          >
+            <span class="player-ep-num">{ep.ordinal ?? index + 1}</span>
+
+            <div class="player-ep-thumb">
+              {#if ep.preview || backdropUrl}
+                <img
+                  src={ep.preview || backdropUrl}
+                  alt={ep.name || `Episode ${ep.ordinal ?? index + 1}`}
+                  class="player-ep-thumb-img"
+                  loading="lazy"
+                  decoding="async"
+                />
+              {/if}
+            </div>
+
+            <div class="player-ep-body">
+              <div class="player-ep-title">{ep.name || `Episode ${ep.ordinal ?? index + 1}`}</div>
+              {#if epDesc}
+                <div class="player-ep-desc">{epDesc}</div>
+              {/if}
+            </div>
+
+            <span class="player-ep-duration">{formatDurationMin(ep.duration)}</span>
+          </button>
+        {/each}
+      </div>
     {/if}
-  </div>
-</div>
-
-<TorrentPopup
-  open={torrentsOpen}
-  title={displayTitle}
-  poster={posterUrl}
-  loading={torrentsLoading}
-  error={torrentsError}
-  results={torrentResults}
-  onclose={() => { torrentsOpen = false; }}
-  onselect={(item) => void handleLaunchTorrent(item)}
-/>
+  </section>
+</main>
 
 <style>
-  .player-page {
+  .figma-player-page {
     width: 100%;
-    min-height: 100%;
-    padding: 0;
-    margin: 0;
-    background: var(--mila-app-canvas, #0c0c0c);
-    color: var(--mila-text-primary, #ffffff);
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
+    min-height: 100vh;
+    background: #040404;
+    color: #ffffff;
+    font-family: 'SF Pro', sans-serif;
   }
 
-  .player-section {
+  .player-stage-section {
     position: relative;
     width: 100%;
-    padding: 0;
-    margin: 0;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .player-frame-wrap {
-    position: relative;
-    width: 100%;
-  }
-
-  .player-stage {
-    position: relative;
-    z-index: 1;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    max-height: min(82vh, 56.25vw);
-    border-radius: 0;
-    clip-path: inset(0);
+    height: clamp(420px, 82vh, 892px);
+    background: #000000;
     overflow: hidden;
-    background: #070709;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .player-top-drag {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
-    height: 22px;
-    z-index: 12;
+    left: 64px;
+    right: 64px;
+    height: 36px;
+    z-index: 10;
     --wails-draggable: drag;
   }
 
-  .episodes-back-btn {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    margin: 0 2px 0 -4px;
+  .player-back-btn {
+    position: absolute;
+    top: 15px;
+    left: clamp(16px, 1.5vw, 28px);
+    z-index: 12;
+    width: 32px;
+    height: 32px;
     border: none;
-    outline: none;
-    border-radius: 8px;
     background: transparent;
-    color: var(--mila-text-muted, rgba(255, 255, 255, 0.48));
+    color: rgba(255, 255, 255, 0.72);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition:
-      color 0.2s var(--ease-out),
-      transform 0.2s var(--ease-out);
+    --wails-draggable: no-drag;
+    transition: color 300ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .episodes-back-btn:hover {
-    color: var(--mila-text-primary, #ffffff);
-    transform: translateX(-2px);
-  }
-
-  .episodes-back-btn:active {
-    transform: translateX(-3px) scale(0.94);
-  }
-
-  :global(body.is-player-fullscreen) .player-top-drag {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .player-stage :global(.hls-player) {
-    border-radius: 0;
+  .player-back-btn:hover {
+    color: #ffffff;
   }
 
   .player-inline-slot {
@@ -613,38 +362,35 @@
   }
 
   .player-inline-slot.is-hidden {
-    display: none;
-  }
-
-  .player-body {
-    padding: clamp(16px, 2vw, 22px) var(--page-pad-x) var(--page-pad-x) var(--page-pad-x);
-    display: flex;
-    flex-direction: column;
-    gap: clamp(24px, 2.8vw, 32px);
+    opacity: 0;
+    pointer-events: none;
   }
 
   .stage-state {
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
-    padding: 24px;
-    text-align: center;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    justify-content: center;
+    gap: 16px;
+    background: #040404;
+    color: rgba(255, 255, 255, 0.78);
     font-size: 15px;
-    color: rgba(255, 255, 255, 0.6);
   }
 
   .error-text {
     margin: 0;
-    color: #f87171;
+    max-width: 460px;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.85);
   }
 
   .spinner {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    border: 2.5px solid rgba(255, 255, 255, 0.14);
+    border: 2.5px solid rgba(255, 255, 255, 0.16);
     border-top-color: #ffffff;
     animation: spin 0.75s linear infinite;
   }
@@ -655,192 +401,219 @@
     }
   }
 
-  .section-head {
+  .player-episodes-section {
+    padding: clamp(18px, 1.6vw, 28px) 0 clamp(24px, 2.4vw, 36px);
+  }
+
+  .player-episodes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 clamp(20px, 2vw, 32px);
+    margin-bottom: clamp(14px, 1.3vw, 22px);
+  }
+
+  .player-episodes-title {
+    margin: 0;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: clamp(20px, 1.66vw, 32px);
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+
+  .player-episodes-actions {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 1.4vw, 24px);
+  }
+
+  .player-season-wrap {
+    position: relative;
+  }
+
+  .player-season-btn {
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    font-family: 'SF Pro', sans-serif;
+    font-weight: 700;
+    font-size: clamp(16px, 1.45vw, 28px);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    padding: 4px 0;
+    transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .player-season-btn:hover {
+    opacity: 0.82;
+  }
+
+  .player-season-chevron {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .player-season-chevron.is-open {
+    transform: rotate(180deg);
+  }
+
+  .player-season-static {
+    color: #ffffff;
+    font-weight: 700;
+    font-size: clamp(16px, 1.45vw, 28px);
+  }
+
+  .player-season-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 190px;
+    max-height: 360px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: 4px 0;
+    background: rgba(16, 16, 16, 0.96);
+    border: none;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .player-season-menu::-webkit-scrollbar {
+    display: none;
+  }
+
+  .player-season-menu.is-arc-menu {
+    min-width: 310px;
+    max-width: min(440px, 85vw);
+  }
+
+  .player-season-option {
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.8);
+    font-family: 'SF Pro', sans-serif;
+    font-size: 14px;
+    text-align: left;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: background 240ms ease, color 240ms ease;
+  }
+
+  .player-season-option.is-arc-option {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 18px;
   }
 
-  .section-head-left {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .section-heading {
-    margin: 0;
-    font-family: 'PP Monument Extended', system-ui, sans-serif;
-    font-size: clamp(20px, 2vw, 24px);
-    font-weight: 900;
-    color: var(--mila-text-heading, #e4e4e7);
-    letter-spacing: -0.01em;
-  }
-
-  .section-count {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 14px;
-    color: var(--mila-text-muted, rgba(255, 255, 255, 0.42));
-  }
-
-  .range-tabs {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .range-pill {
-    height: 36px;
-    padding: 0 13px;
-    border: none;
-    outline: none;
-    border-radius: 11px;
-    background: var(--mila-app-surfaceGlass, rgba(255, 255, 255, 0.04));
-    color: var(--mila-text-secondary, rgba(255, 255, 255, 0.72));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
-  }
-
-  .range-pill:hover {
-    background: var(--mila-app-surfaceHover, rgba(255, 255, 255, 0.12));
-    color: var(--mila-text-primary, #ffffff);
-  }
-
-  .range-pill.is-active {
-    background: var(--mila-app-surfaceActive, rgba(255, 255, 255, 0.16));
-    color: var(--mila-accent-highlight, #ffffff);
-    font-weight: 500;
-  }
-
-  .torrent-toggle-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .lib-sort-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 0;
-    height: 34px;
-    padding: 0;
-    border-radius: 10px;
-    overflow: hidden;
-    background: var(--mila-app-surfaceGlass, rgba(255, 255, 255, 0.04));
-    box-sizing: border-box;
-  }
-
-  .sort-chip-btn {
-    height: 34px;
-    min-width: 34px;
-    padding: 0 9px;
-    border: none;
-    outline: none;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--mila-text-muted, rgba(255, 255, 255, 0.44));
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+  .player-arc-name {
     white-space: nowrap;
-  }
-
-  .sort-chip-btn:hover {
-    color: var(--mila-text-secondary, rgba(255, 255, 255, 0.8));
-  }
-
-  .sort-chip-btn.active {
-    background: var(--mila-app-surfaceHover, rgba(255, 255, 255, 0.1));
-    color: var(--mila-accent-highlight, #ffffff);
-  }
-
-  .ep-view-modes {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 0;
-    height: 34px;
-    padding: 0;
-    border-radius: 10px;
     overflow: hidden;
-    background: var(--mila-app-surfaceGlass, rgba(255, 255, 255, 0.04));
-    box-sizing: border-box;
+    text-overflow: ellipsis;
   }
 
-  .ep-view-pill {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: var(--mila-app-surfaceHover, rgba(255, 255, 255, 0.1));
-    pointer-events: none;
-    transition: transform 0.32s var(--ease-out);
+  .player-arc-range {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.42);
+    font-variant-numeric: tabular-nums;
   }
 
-  .ep-view-modes.is-grid .ep-view-pill {
-    transform: translate3d(34px, 0, 0);
+  .player-season-option:hover,
+  .player-season-option.is-active {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
   }
 
-  .ep-view-btn {
-    position: relative;
-    z-index: 1;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border: none;
-    outline: none;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--mila-text-dim, rgba(255, 255, 255, 0.42));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: color 0.2s var(--ease-out);
-  }
-
-  .ep-view-btn:hover {
-    color: var(--mila-text-secondary, rgba(255, 255, 255, 0.8));
-  }
-
-  .ep-view-btn.active {
-    color: var(--mila-accent-highlight, #ffffff);
-  }
-
-  .episodes-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-  }
-
-  @media (max-width: 1220px) {
-    .episodes-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 960px) {
-    .episodes-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  .episodes-list {
+  .player-episodes-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0;
+  }
+
+  .player-ep-row {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: clamp(12px, 1vw, 18px) clamp(20px, 2vw, 32px);
+    display: grid;
+    grid-template-columns: clamp(32px, 3.2vw, 56px) clamp(136px, 11.2vw, 210px) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(12px, 1.2vw, 22px);
+    font-family: 'SF Pro', sans-serif;
+    text-align: left;
+    cursor: pointer;
+    transition: background 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .player-ep-row.is-active {
+    background: rgba(12, 12, 12, 1);
+  }
+
+  .player-ep-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .player-ep-num {
+    color: rgba(255, 255, 255, 0.7);
+    font-weight: 600;
+    font-size: clamp(17px, 1.5vw, 28px);
+    text-align: center;
+  }
+
+  .player-ep-thumb {
+    width: 100%;
+    aspect-ratio: 210 / 127;
+    background: #141414;
+    overflow: hidden;
+  }
+
+  .player-ep-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .player-ep-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(4px, 0.4vw, 7px);
+  }
+
+  .player-ep-title {
+    color: rgba(255, 255, 255, 0.92);
+    font-weight: 600;
+    font-size: clamp(14px, 1.15vw, 22px);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .player-ep-desc {
+    color: rgba(255, 255, 255, 0.58);
+    font-weight: 400;
+    font-size: clamp(12px, 1vw, 19px);
+    line-height: 1.32;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .player-ep-duration {
+    color: rgba(255, 255, 255, 0.8);
+    font-weight: 400;
+    font-size: clamp(13px, 1.08vw, 21px);
+    white-space: nowrap;
+    align-self: flex-start;
+    padding-top: 4px;
   }
 </style>

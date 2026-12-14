@@ -61,27 +61,30 @@
     display: inline-flex;
     align-items: center;
     width: 320px;
-    height: 38px;
-    background: var(--mila-inputs-bg, rgba(255, 255, 255, 0.08));
-    border-radius: 9px;
+    height: 40px;
+    background: #141414;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
     padding: 0 12px;
     box-sizing: border-box;
     gap: 10px;
-    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
     --wails-draggable: no-drag;
     user-select: text;
   }
 
   .marlakit-input-wrap:hover {
-    background: var(--mila-inputs-bgHover, rgba(255, 255, 255, 0.09));
+    background: #181818;
+    border-color: rgba(255, 255, 255, 0.24);
   }
 
   .marlakit-input-wrap:focus-within {
-    background: var(--mila-inputs-bgFocus, rgba(255, 255, 255, 0.12));
+    background: #1a1a1a;
+    border-color: rgba(255, 255, 255, 0.48);
   }
 
   .marlakit-input-wrap.disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     pointer-events: none;
   }
 
@@ -90,7 +93,7 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--mila-inputs-icon, rgba(255, 255, 255, 0.35));
+    color: rgba(255, 255, 255, 0.46);
   }
 
   .marlakit-input-field {
@@ -100,15 +103,15 @@
     background: transparent;
     border: none;
     outline: none;
-    color: var(--mila-inputs-text, #ffffff);
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 15px;
+    color: #ffffff;
+    font-family: 'SF Pro', sans-serif;
+    font-size: 14px;
     font-weight: 400;
     padding: 0;
     margin: 0;
   }
 
   .marlakit-input-field::placeholder {
-    color: var(--mila-inputs-placeholder, rgba(255, 255, 255, 0.3));
+    color: rgba(255, 255, 255, 0.36);
   }
 </style>

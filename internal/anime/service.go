@@ -13,10 +13,12 @@ import (
 
 // Service orchestrates AniLiberty release/streaming data and Shikimori metadata/artwork enrichment.
 type Service struct {
-	lib        *aniliberty.Client
-	shiki      *shikimori.Client
-	log        *logger.Logger
-	matchCache *cache.Cache[string, int]
+	lib          *aniliberty.Client
+	shiki        *shikimori.Client
+	log          *logger.Logger
+	matchCache   *cache.Cache[string, int]
+	logos        *LogoResolver
+	episodesMeta *EpisodeMetaResolver
 }
 
 // NewService constructs an anime service backed by AniLiberty and Shikimori clients.
@@ -25,6 +27,7 @@ func NewService(lib *aniliberty.Client, shiki *shikimori.Client) *Service {
 	if err != nil {
 		diskDir = ""
 	}
+	logos := NewLogoResolver()
 	return &Service{
 		lib:   lib,
 		shiki: shiki,
@@ -33,7 +36,18 @@ func NewService(lib *aniliberty.Client, shiki *shikimori.Client) *Service {
 			cache.WithMaxEntries[string, int](2048),
 			cache.WithDiskDir[string, int](diskDir),
 		),
+		logos:        logos,
+		episodesMeta: NewEpisodeMetaResolver(logos),
 	}
+}
+
+// ResolveEpisodesMeta fetches enriched per-episode metadata (names, overviews, thumbnails)
+// and detected story arcs for the requested anime.
+func (s *Service) ResolveEpisodesMeta(ctx context.Context, q LogoQuery) EpisodeMetaResponse {
+	if s == nil || s.episodesMeta == nil {
+		return EpisodeMetaResponse{}
+	}
+	return s.episodesMeta.Resolve(ctx, q)
 }
 
 // Latest returns the most recently updated AniLiberty releases enriched with Shikimori metadata.
@@ -112,6 +126,14 @@ func (s *Service) GetRelease(ctx context.Context, idOrAlias string) (Detail, err
 			detail.Videos = shikiMeta.Videos
 		}
 	}
+	if detail.TitleLogo == "" {
+		detail.TitleLogo = s.ResolveLogo(ctx, LogoQuery{
+			MalID:        detail.MalID,
+			ShikiID:      detail.ShikimoriID,
+			Title:        detail.Title,
+			TitleEnglish: detail.TitleEnglish,
+		})
+	}
 	return detail, nil
 }
 
@@ -175,6 +197,16 @@ func (s *Service) GetShikimoriByID(ctx context.Context, id int) (*shikimori.Anim
 	return s.shiki.GetByID(ctx, id)
 }
 
+// ResolveLogo searches for and verifies a transparent PNG title logo URL for one anime.
+func (s *Service) ResolveLogo(ctx context.Context, q LogoQuery) string {
+	return s.logos.Resolve(ctx, q)
+}
+
+// ResolveLogosBatch concurrently finds transparent PNG title logo URLs for a slice of anime.
+func (s *Service) ResolveLogosBatch(ctx context.Context, items []LogoQuery) map[string]string {
+	return s.logos.ResolveBatch(ctx, items)
+}
+
 func (s *Service) enrichList(ctx context.Context, releases []aniliberty.Release) []Anime {
 	shikiMap := s.fetchShikimoriMap(ctx, releases)
 	out := make([]Anime, 0, len(releases))
@@ -186,7 +218,11 @@ func (s *Service) enrichList(ctx context.Context, releases []aniliberty.Release)
 				meta = &copyMeta
 			}
 		}
-		out = append(out, mergeRelease(rel, meta))
+		item := mergeRelease(rel, meta)
+		if cachedLogo, ok := s.logos.Peek(item.MalID, item.ShikimoriID, firstNonEmpty(item.TitleEnglish, item.Title)); ok {
+			item.TitleLogo = cachedLogo
+		}
+		out = append(out, item)
 	}
 	return out
 }

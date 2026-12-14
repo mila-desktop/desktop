@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, ChevronRight } from 'lucide';
+  import { Check } from 'lucide';
   import { MorphIcon } from 'morphicons/svelte';
   import type { Snippet } from 'svelte';
   import { cubicOut } from 'svelte/easing';
@@ -347,14 +347,7 @@
                   {:else}
                     <span class="marla-combo-label">{opt.label}</span>
                   {/if}
-                  {#if hasChildren}
-                    <span class="marla-combo-tail">
-                      {#if isSelected}
-                        <span class="marla-combo-dot" aria-hidden="true"></span>
-                      {/if}
-                      <MorphIcon icon={ChevronRight} size={13} strokeWidth={2} class="marla-combo-chevron" />
-                    </span>
-                  {:else if isSelected}
+                  {#if !hasChildren && isSelected}
                     <MorphIcon icon={Check} size={14} strokeWidth={2.2} />
                   {/if}
                 </button>
@@ -430,27 +423,27 @@
   }
 
   .marla-combo-trigger {
-    height: 28px;
+    height: 30px;
     padding: 0 8px;
     border: none;
     outline: none;
-    border-radius: 8px;
+    border-radius: 0;
     background: transparent;
-    color: var(--mila-text-secondary, rgba(255, 255, 255, 0.88));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 12.5px;
-    font-weight: 400;
+    color: rgba(221, 221, 221, 0.65);
+    font-family: 'SF Pro', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .marla-combo-trigger:hover:not(:disabled),
   .marla-combo-trigger.is-open:not(:disabled) {
-    background: var(--mila-popup-itemHover, rgba(255, 255, 255, 0.1));
-    color: var(--mila-text-primary, #ffffff);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
   }
 
   .marla-combo-trigger:disabled {
@@ -510,13 +503,11 @@
 
   .marla-combo-popover,
   .marla-combo-submenu {
-    padding: 0;
-    border-radius: 15px;
-    background: var(--mila-popup-comboBg, rgba(10, 10, 10, 0.9));
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    padding: 4px 0;
+    border-radius: 0;
+    background: rgba(15, 15, 15, 0.96);
     border: none;
-    box-shadow: var(--mila-popup-shadow, none);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -550,13 +541,14 @@
 
   .marla-combo-section-label {
     flex-shrink: 0;
-    margin-top: 8px;
+    margin-top: 6px;
     padding: 6px 14px;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: var(--mila-popup-comboSectionText, rgba(255, 255, 255, 0.2));
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.36);
     user-select: none;
   }
 
@@ -568,24 +560,24 @@
   .marla-combo-item {
     flex-shrink: 0;
     width: 100%;
-    min-height: 36px;
-    height: 36px;
+    min-height: 34px;
+    height: 34px;
     padding: 0 14px;
     border: none;
     outline: none;
     border-radius: 0;
     background: transparent;
-    color: var(--mila-popup-itemText, rgba(255, 255, 255, 0.72));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    color: rgba(255, 255, 255, 0.68);
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
     white-space: nowrap;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease;
   }
 
   .marla-combo-label {
@@ -602,8 +594,8 @@
 
   .marla-combo-item:hover:not(:disabled),
   .marla-combo-item.sub-open:not(:disabled) {
-    background: var(--mila-popup-itemHover, rgba(255, 255, 255, 0.1));
-    color: var(--mila-text-primary, #ffffff);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
   }
 
   .marla-combo-item:disabled {
@@ -612,35 +604,9 @@
   }
 
   .marla-combo-item.active {
-    background: var(--mila-popup-itemActive, rgba(255, 255, 255, 0.06));
-    color: var(--mila-popup-itemTextActive, #ffffff);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
     font-weight: 500;
-  }
-
-  .marla-combo-tail {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .marla-combo-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.85;
-  }
-
-  .marla-combo-item :global(.marla-combo-chevron) {
-    opacity: 0.45;
-    transition: opacity 0.14s ease, transform 0.14s ease;
-  }
-
-  .marla-combo-item:hover :global(.marla-combo-chevron),
-  .marla-combo-item.sub-open :global(.marla-combo-chevron) {
-    opacity: 0.9;
-    transform: translateX(1px);
   }
 
   .marla-combo-meta {

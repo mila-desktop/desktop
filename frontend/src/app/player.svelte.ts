@@ -2,6 +2,7 @@ import {
   buildMetaTags,
   buildPrimaryVoiceOption,
   ensureShikimoriArtwork,
+  fetchEpisodesMeta,
   findVoiceOptions,
   getCachedAnimePageExtras,
   getCachedArtwork,
@@ -9,8 +10,11 @@ import {
   loadFranchiseSeasons,
   resolvePlayableRelease,
   resolveVoiceTrackRelease,
+  type AnimeArcEntry,
   type AnimePageExtras,
   type AnimeSeasonEntry,
+  type EpisodeMetaEntry,
+  type PlayableEpisode,
   type PlayableRelease,
   type ShikiArtwork,
   type WatchTarget
@@ -100,6 +104,7 @@ export const player = $state<{
   shikiArt: ShikiArtwork | null;
   release: PlayableRelease | null;
   seasons: AnimeSeasonEntry[];
+  arcs: AnimeArcEntry[];
   voices: VoiceTrackOption[];
   selectedVoiceId: string;
   dubRelease: PlayableRelease | null;
@@ -130,6 +135,7 @@ export const player = $state<{
   shikiArt: null,
   release: null,
   seasons: [],
+  arcs: [],
   voices: [],
   selectedVoiceId: '',
   dubRelease: null,
@@ -454,6 +460,7 @@ async function loadTargetIntoPlayer(
     syncPlayerHistory(player.resumeTime, activeEp?.duration ?? 0);
     lastHistorySyncMs = Date.now();
     ensureCurrentEpisodeSkipFallback();
+    void enrichCurrentReleaseMeta(token);
     return rel;
   } catch (err) {
     if (token !== activeRequestToken) return null;
@@ -464,6 +471,104 @@ async function loadTargetIntoPlayer(
       player.loading = false;
     }
   }
+}
+
+const GENERIC_EPISODE_NAME_RE = /^((episode|ep\.?|серия|эпизод)\s*#?\d+|\d+)$/i;
+
+function isGenericEpisodeName(name?: string | null): boolean {
+  const trimmed = (name ?? '').trim();
+  if (!trimmed) return true;
+  return GENERIC_EPISODE_NAME_RE.test(trimmed);
+}
+
+function hasDuplicatePreviews(episodes: PlayableEpisode[]): boolean {
+  const urls = episodes.map((e) => (e.preview ?? '').trim()).filter(Boolean);
+  if (urls.length < 2) return false;
+  const unique = new Set(urls);
+  return unique.size === 1;
+}
+
+function detectSeasonNumberHint(): number {
+  if (player.seasons.length <= 1 || !player.release) return 1;
+  const relId = player.release.id;
+  const relAlias = player.release.alias;
+  const idx = player.seasons.findIndex(
+    (s) => (relId != null && s.id === relId) || (relAlias && s.alias === relAlias)
+  );
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+async function enrichCurrentReleaseMeta(token: number): Promise<void> {
+  const rel = player.release;
+  if (!rel || rel.episodes.length === 0) return;
+
+  const shikiId = player.shikiArt?.id ?? player.target?.shikiId ?? 0;
+  const titleEnglish = player.shikiArt?.english || rel.titleEnglish || '';
+  const title = player.shikiArt?.name || rel.title || player.title || '';
+  if (!shikiId && !titleEnglish && !title) return;
+
+  const meta = await fetchEpisodesMeta({
+    shikiId: shikiId > 0 ? shikiId : undefined,
+    title,
+    titleEnglish
+  });
+  if (token !== activeRequestToken || !player.release) return;
+
+  const currentRel = player.release;
+  const eps = currentRel.episodes;
+  if (eps.length === 0) return;
+
+  const byAbs = new Map<number, EpisodeMetaEntry>();
+  const bySeasonEp = new Map<string, EpisodeMetaEntry>();
+  for (const m of meta.episodes) {
+    if (m.absolute > 0 && !byAbs.has(m.absolute)) {
+      byAbs.set(m.absolute, m);
+    }
+    if (m.season > 0 && m.episode > 0) {
+      bySeasonEp.set(`${m.season}:${m.episode}`, m);
+    }
+  }
+
+  const seasonHint = detectSeasonNumberHint();
+  const duplicatePreviews = hasDuplicatePreviews(eps);
+
+  let changed = false;
+  const enrichedEpisodes = eps.map((ep, idx) => {
+    const ordinal = ep.ordinal > 0 ? ep.ordinal : idx + 1;
+    const match =
+      (seasonHint > 1 ? bySeasonEp.get(`${seasonHint}:${ordinal}`) : undefined) ??
+      byAbs.get(ordinal);
+    if (!match) return ep;
+
+    const nextName = isGenericEpisodeName(ep.name) && match.name ? match.name : ep.name;
+    const nextDesc = !ep.description && match.overview ? match.overview : ep.description;
+    const nextPreview =
+      (!ep.preview || duplicatePreviews) && match.thumbnail ? match.thumbnail : ep.preview;
+
+    if (nextName !== ep.name || nextDesc !== ep.description || nextPreview !== ep.preview) {
+      changed = true;
+      return {
+        ...ep,
+        name: nextName,
+        description: nextDesc,
+        preview: nextPreview
+      };
+    }
+    return ep;
+  });
+
+  if (changed) {
+    player.release = {
+      ...currentRel,
+      episodes: enrichedEpisodes
+    };
+  }
+
+  const ordinals = enrichedEpisodes.map((ep, idx) => (ep.ordinal > 0 ? ep.ordinal : idx + 1));
+  const minOrd = Math.min(...ordinals);
+  const maxOrd = Math.max(...ordinals);
+  const validArcs = meta.arcs.filter((arc) => arc.to >= minOrd && arc.from <= maxOrd);
+  player.arcs = validArcs.length > 1 ? validArcs : [];
 }
 
 export async function switchVoice(voice: VoiceTrackOption, preserveTime = 0): Promise<void> {
@@ -505,6 +610,7 @@ export async function switchVoice(voice: VoiceTrackOption, preserveTime = 0): Pr
     }
     player.episodeIndex = applyPreservedEpisode(nextRel, prevOrdinal, prevIndex);
     ensureCurrentEpisodeSkipFallback();
+    void enrichCurrentReleaseMeta(token);
   } catch (err) {
     if (token !== activeRequestToken) return;
     if (baseRelease && baseRelease.episodes.length > 0) {
@@ -693,6 +799,7 @@ export async function openWatch(
   const token = ++activeRequestToken;
   const shouldAutoPlay = opts?.autoPlay !== undefined ? Boolean(opts.autoPlay) : settingsState.autoPlayOnOpen;
   player.seasons = [];
+  player.arcs = [];
   player.pipMode = false;
   player.pipManual = false;
   player.pipDismissed = false;
@@ -826,6 +933,7 @@ async function restoreRouteTarget(params: RouteParams): Promise<void> {
   };
   const token = ++activeRequestToken;
   player.seasons = [];
+  player.arcs = [];
   const rel = await loadTargetIntoPlayer(token, target, {
     preserveEpisodeOrdinal: params.episodeOrdinal,
     preserveEpisodeIndex: params.episode,
@@ -1101,6 +1209,7 @@ export function resetPlayer(): void {
   player.loading = false;
   player.release = null;
   player.seasons = [];
+  player.arcs = [];
   player.extras = null;
   player.extrasLoading = false;
   player.voices = [];

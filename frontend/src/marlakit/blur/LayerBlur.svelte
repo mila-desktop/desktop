@@ -230,7 +230,7 @@
     pointer-events: none;
     user-select: none;
     z-index: 0;
-    contain: layout style paint;
+    contain: layout style;
     backface-visibility: hidden;
   }
 
@@ -249,7 +249,7 @@
     pointer-events: none;
     user-select: none;
     z-index: 0;
-    contain: layout style paint;
+    contain: layout style;
     backface-visibility: hidden;
   }
 

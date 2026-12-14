@@ -61,6 +61,7 @@ type Anime struct {
 	Genres        []string      `json:"genres,omitempty"`
 	Studios       []string      `json:"studios,omitempty"`
 	LatestEpisode *Episode      `json:"latest_episode,omitempty"`
+	TitleLogo     string        `json:"title_logo,omitempty"`
 	ShikimoriURL  string        `json:"shikimori_url,omitempty"`
 }
 

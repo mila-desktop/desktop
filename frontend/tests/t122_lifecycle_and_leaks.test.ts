@@ -212,7 +212,7 @@ describe('T-122 lifecycle, cleanup & hot-path storage primitives', () => {
     expect(storageMap.get('mila.watch.history.v1')).toBe('[]');
   });
 
-  it('audits target components for mandatory teardown hooks (HlsPlayer, SearchPopup, EpisodeThumb, AnimePage, PlayerDock)', () => {
+  it('audits target components for mandatory teardown hooks (HlsPlayer, EpisodeThumb, PlayerPage, PlayerDock)', () => {
     const hlsPlayerSrc = fs.readFileSync(
       path.join(SRC_ROOT, 'marlakit/player/HlsPlayer.svelte'),
       'utf8'
@@ -223,36 +223,20 @@ describe('T-122 lifecycle, cleanup & hot-path storage primitives', () => {
     expect(hlsPlayerSrc).toContain('pipClickTimer');
     expect(hlsPlayerSrc).toContain('pendingRestoreSeek');
 
-    const searchPopupSrc = fs.readFileSync(
-      path.join(SRC_ROOT, 'section/search/SearchPopup.svelte'),
-      'utf8'
-    );
-    expect(searchPopupSrc).toContain('onDestroy(');
-    expect(searchPopupSrc).toContain('openingDestroyQueue.flushAll()');
-    expect(searchPopupSrc).toContain('releaseVideoElementBuffers');
-    expect(searchPopupSrc).toContain('resultRefs.length');
-
     const episodeThumbSrc = fs.readFileSync(
-      path.join(SRC_ROOT, 'pages/anime/EpisodeThumb.svelte'),
+      path.join(SRC_ROOT, 'pages/watch-together/EpisodeThumb.svelte'),
       'utf8'
     );
     expect(episodeThumbSrc).toContain('onDestroy(');
     expect(episodeThumbSrc).toContain('releaseVideoElementBuffers(videoEl)');
     expect(episodeThumbSrc).toContain('HlsCtor.Events.ERROR');
 
-    const animePageSrc = fs.readFileSync(
-      path.join(SRC_ROOT, 'pages/anime/AnimePage.svelte'),
-      'utf8'
-    );
-    expect(animePageSrc).toContain('onDestroy(');
-    expect(animePageSrc).toContain('ro.disconnect()');
-
     const playerPageSrc = fs.readFileSync(
       path.join(SRC_ROOT, 'pages/anime/PlayerPage.svelte'),
       'utf8'
     );
     expect(playerPageSrc).toContain('onDestroy(');
-    expect(playerPageSrc).toContain('torrentReqToken');
+    expect(playerPageSrc).toContain('setInlinePlayerStage(null)');
 
     const playerDockSrc = fs.readFileSync(
       path.join(SRC_ROOT, 'app/PlayerDock.svelte'),

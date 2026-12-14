@@ -9,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"mila/internal/logger"
@@ -23,7 +24,12 @@ var assets embed.FS
 //go:embed build/windows/icon.ico
 var trayIconICO []byte
 
+//go:embed build/appicon.png
+var appIconPNG []byte
+
 func main() {
+	initPlatform()
+
 	// Tune Go GC for low-latency desktop UI + 1080p media/QUIC streaming
 	debug.SetGCPercent(150)
 	debug.SetMemoryLimit(512 << 20)
@@ -39,6 +45,7 @@ func main() {
 	log := logger.Make("boot")
 	m := mila.New()
 	m.SetTrayIcon(trayIconICO)
+	m.SetTrayIconPNG(appIconPNG)
 
 	if exePath, exeErr := os.Executable(); exeErr == nil {
 		if regErr := protocol.Register(exePath); regErr != nil {
@@ -93,6 +100,12 @@ func main() {
 			WebviewIsTransparent:              true,
 			WindowIsTranslucent:               true, // enables WS_EX_NOREDIRECTIONBITMAP and true alpha
 			DisableFramelessWindowDecorations: true, // removes DWM black rectangular frame
+		},
+		Linux: &linux.Options{
+			Icon:                appIconPNG,
+			WindowIsTranslucent: false,
+			WebviewGpuPolicy:    linux.WebviewGpuPolicyOnDemand,
+			ProgramName:         "mila",
 		},
 	})
 

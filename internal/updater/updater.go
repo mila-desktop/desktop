@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +61,8 @@ type Config struct {
 	CanReplaceExe    func(exePath string) bool
 	ApplyUpdate      func(stagedPath, currentExePath string, pid int, isInstaller bool) error
 	MinAssetBytes    int64
+	TargetOS         string
+	TargetArch       string
 }
 
 // Manager coordinates checking for GitHub Releases, downloading updates, and relaunching cleanly.
@@ -93,6 +96,12 @@ func NewManager(cfg Config) *Manager {
 	if cfg.MinAssetBytes <= 0 {
 		cfg.MinAssetBytes = DefaultMinAssetBytes
 	}
+	if strings.TrimSpace(cfg.TargetOS) == "" {
+		cfg.TargetOS = runtime.GOOS
+	}
+	if strings.TrimSpace(cfg.TargetArch) == "" {
+		cfg.TargetArch = runtime.GOARCH
+	}
 	return &Manager{
 		cfg: cfg,
 		status: UpdateStatus{
@@ -116,6 +125,90 @@ func (m *Manager) setStatus(next UpdateStatus, onProgress func(UpdateStatus)) {
 	if onProgress != nil {
 		onProgress(next)
 	}
+}
+
+// SelectAssetForPlatform picks the best executable or installer asset for targetOS/targetArch.
+func SelectAssetForPlatform(assets []ReleaseAsset, canWriteExeDir bool, targetOS, targetArch string) (*ReleaseAsset, bool) {
+	switch strings.ToLower(strings.TrimSpace(targetOS)) {
+	case "windows", "":
+		return SelectAsset(assets, canWriteExeDir)
+	case "linux":
+		return selectLinuxAsset(assets, targetArch)
+	default:
+		return nil, false
+	}
+}
+
+func archAliases(arch string) []string {
+	switch strings.ToLower(strings.TrimSpace(arch)) {
+	case "amd64", "x86_64":
+		return []string{"amd64", "x86_64", "x64"}
+	case "arm64", "aarch64":
+		return []string{"arm64", "aarch64"}
+	default:
+		if arch == "" {
+			return nil
+		}
+		return []string{strings.ToLower(arch)}
+	}
+}
+
+func matchesAnyToken(lower string, tokens []string) bool {
+	for _, tok := range tokens {
+		if strings.Contains(lower, tok) {
+			return true
+		}
+	}
+	return false
+}
+
+func selectLinuxAsset(assets []ReleaseAsset, targetArch string) (*ReleaseAsset, bool) {
+	aliases := archAliases(targetArch)
+	var archAppImage *ReleaseAsset
+	var archBinary *ReleaseAsset
+	var genericBinary *ReleaseAsset
+
+	for i := range assets {
+		a := &assets[i]
+		lower := strings.ToLower(strings.TrimSpace(a.Name))
+		if a.BrowserDownloadURL == "" || !strings.HasPrefix(lower, "mila") {
+			continue
+		}
+		if strings.HasSuffix(lower, ".exe") || strings.HasSuffix(lower, ".zip") ||
+			strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".tgz") ||
+			strings.HasSuffix(lower, ".deb") || strings.HasSuffix(lower, ".rpm") ||
+			strings.HasSuffix(lower, ".txt") || strings.HasSuffix(lower, ".sha256") {
+			continue
+		}
+		if !strings.Contains(lower, "linux") && !strings.HasSuffix(lower, ".appimage") {
+			continue
+		}
+		hasArch := matchesAnyToken(lower, aliases)
+		if strings.HasSuffix(lower, ".appimage") {
+			if hasArch && archAppImage == nil {
+				archAppImage = a
+			}
+			continue
+		}
+		if hasArch {
+			if archBinary == nil {
+				archBinary = a
+			}
+		} else if !matchesAnyToken(lower, []string{"amd64", "x86_64", "arm64", "aarch64", "386"}) && genericBinary == nil {
+			genericBinary = a
+		}
+	}
+
+	if archBinary != nil {
+		return archBinary, false
+	}
+	if archAppImage != nil {
+		return archAppImage, false
+	}
+	if genericBinary != nil {
+		return genericBinary, false
+	}
+	return nil, false
 }
 
 // SelectAsset picks the best Windows executable or NSIS installer asset from a release.
@@ -248,7 +341,7 @@ func (m *Manager) CheckAndInstall(
 
 	exePath, exeErr := m.cfg.ExecutablePath()
 	canReplace := exeErr == nil && exePath != "" && m.cfg.CanReplaceExe(exePath)
-	asset, isInstaller := SelectAsset(rel.Assets, canReplace)
+	asset, isInstaller := SelectAssetForPlatform(rel.Assets, canReplace, m.cfg.TargetOS, m.cfg.TargetArch)
 	if asset == nil {
 		releaseActive()
 		errStatus := UpdateStatus{
@@ -257,7 +350,7 @@ func (m *Manager) CheckAndInstall(
 			HasUpdate:      true,
 			State:          "error",
 			ReleaseURL:     rel.HTMLURL,
-			Error:          "no compatible Windows update asset found",
+			Error:          fmt.Sprintf("no compatible %s update asset found", m.cfg.TargetOS),
 		}
 		m.setStatus(errStatus, onProgress)
 		return errStatus
@@ -380,7 +473,11 @@ func (m *Manager) downloadAsset(
 	}
 
 	safeTag := strings.NewReplacer("/", "-", "\\", "-", ":", "-", " ", "-").Replace(tag)
-	stagedName := fmt.Sprintf("mila-update-%s-%d.exe", safeTag, time.Now().UnixNano())
+	ext := ""
+	if strings.EqualFold(m.cfg.TargetOS, "windows") {
+		ext = ".exe"
+	}
+	stagedName := fmt.Sprintf("mila-update-%s-%d%s", safeTag, time.Now().UnixNano(), ext)
 	stagedPath := filepath.Join(os.TempDir(), stagedName)
 
 	out, err := os.OpenFile(stagedPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
@@ -439,7 +536,7 @@ func (m *Manager) downloadAsset(
 		return "", fmt.Errorf("incomplete download (%d of %d bytes)", written, totalBytes)
 	}
 
-	if err := verifyPEExecutableHeader(stagedPath); err != nil {
+	if err := verifyExecutableHeader(stagedPath, m.cfg.TargetOS); err != nil {
 		return "", err
 	}
 
@@ -563,6 +660,17 @@ func parseChecksumManifest(raw string) (map[string]string, error) {
 	return sums, nil
 }
 
+func verifyExecutableHeader(path, targetOS string) error {
+	switch strings.ToLower(strings.TrimSpace(targetOS)) {
+	case "windows", "":
+		return verifyPEExecutableHeader(path)
+	case "linux":
+		return verifyELFExecutableHeader(path)
+	default:
+		return nil
+	}
+}
+
 func verifyPEExecutableHeader(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -576,6 +684,23 @@ func verifyPEExecutableHeader(path string) error {
 	}
 	if magic[0] != 'M' || magic[1] != 'Z' {
 		return errors.New("downloaded file is not a valid Windows executable")
+	}
+	return nil
+}
+
+func verifyELFExecutableHeader(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	var magic [4]byte
+	if _, err := io.ReadFull(f, magic[:]); err != nil {
+		return err
+	}
+	if magic[0] != 0x7f || magic[1] != 'E' || magic[2] != 'L' || magic[3] != 'F' {
+		return errors.New("downloaded file is not a valid Linux ELF executable")
 	}
 	return nil
 }

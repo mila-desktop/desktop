@@ -194,7 +194,7 @@ export const settingsState = $state<{
   cardRadius: readEnum(`${SYSTEM_KEY_PREFIX}cardRadius`, ['sharp', 'default', 'round'], 'default'),
   ambientBlur: readBool(`${SYSTEM_KEY_PREFIX}ambientBlur`, true),
   glassBlur: readBool(`${SYSTEM_KEY_PREFIX}glassBlur`, true),
-  reducedMotion: readBool(`${SYSTEM_KEY_PREFIX}reducedMotion`, false),
+  reducedMotion: false,
   autoHideHeader: readBool(`${SYSTEM_KEY_PREFIX}autoHideHeader`, true),
   episodesView: readEnum(EP_VIEW_MODE_KEY, ['grid', 'list'], 'grid'),
   defaultQuality: readEnum(QUALITY_KEY, ['1080p', '720p', 'auto'], '1080p'),
@@ -256,7 +256,7 @@ export function applySystemDomPreferences(): void {
   const root = document.documentElement;
   root.style.setProperty('--mila-sub-scale', `${(settingsState.subtitleScale / 100).toFixed(2)}`);
   root.style.setProperty('--radius-card', radiusPxForPref(settingsState.cardRadius));
-  root.toggleAttribute('data-reduced-motion', settingsState.reducedMotion);
+  root.removeAttribute('data-reduced-motion');
   root.toggleAttribute('data-no-ambient', !settingsState.ambientBlur);
   root.toggleAttribute('data-no-glass-blur', !settingsState.glassBlur);
 }

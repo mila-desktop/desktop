@@ -24,6 +24,7 @@ type Callbacks struct {
 type Config struct {
 	Tooltip   string
 	IconICO   []byte
+	IconPNG   []byte
 	Playing   bool
 	Visible   bool
 	Callbacks Callbacks
@@ -31,12 +32,13 @@ type Config struct {
 
 // Manager coordinates tray state and dispatches OS tray lifecycle hooks safely across threads.
 type Manager struct {
-	mu      sync.RWMutex
-	playing bool
-	visible bool
-	closed  bool
-	cb      Callbacks
-	stopFn  func()
+	mu          sync.RWMutex
+	playing     bool
+	visible     bool
+	closed      bool
+	cb          Callbacks
+	stopFn      func()
+	setLabelsFn func(playing, visible bool)
 }
 
 // NewManager validates config and starts the platform tray integration.
@@ -54,14 +56,26 @@ func NewManager(cfg Config) *Manager {
 func (m *Manager) SetPlaying(playing bool) {
 	m.mu.Lock()
 	m.playing = playing
+	vis := m.visible
+	fn := m.setLabelsFn
+	closed := m.closed
 	m.mu.Unlock()
+	if !closed && fn != nil {
+		fn(playing, vis)
+	}
 }
 
 // SetVisible updates the cached window visibility state used to label Show/Hide in the tray menu.
 func (m *Manager) SetVisible(visible bool) {
 	m.mu.Lock()
 	m.visible = visible
+	pl := m.playing
+	fn := m.setLabelsFn
+	closed := m.closed
 	m.mu.Unlock()
+	if !closed && fn != nil {
+		fn(pl, visible)
+	}
 }
 
 // State returns the current playback and window visibility snapshot.

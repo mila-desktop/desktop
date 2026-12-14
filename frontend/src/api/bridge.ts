@@ -3,6 +3,9 @@ import { fetchJsonWithTimeout } from './providers/shared';
 export interface BackendContractInfo {
   status: string;
   mode: 'wails' | 'http' | string;
+  os?: string;
+  arch?: string;
+  version?: string;
   apiBase: string;
   extBase: string;
   capabilities: string[];

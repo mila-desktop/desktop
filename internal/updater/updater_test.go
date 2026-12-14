@@ -91,6 +91,7 @@ func TestCheckAndInstall_DownloadsAndAppliesUpdate(t *testing.T) {
 	mgr := NewManager(Config{
 		LatestReleaseURL: srv.URL,
 		CurrentVersion:   func() string { return "v0.1.1" },
+		TargetOS:         "windows",
 		ExecutablePath:   func() (string, error) { return "C:\\temp\\Mila.exe", nil },
 		CanReplaceExe:    func(string) bool { return true },
 		MinAssetBytes:    512,
@@ -198,6 +199,7 @@ func TestCheckAndInstall_RejectsChecksumMismatch(t *testing.T) {
 	mgr := NewManager(Config{
 		LatestReleaseURL: srv.URL,
 		CurrentVersion:   func() string { return "v0.1.1" },
+		TargetOS:         "windows",
 		ExecutablePath:   func() (string, error) { return "C:\\temp\\Mila.exe", nil },
 		CanReplaceExe:    func(string) bool { return false },
 		MinAssetBytes:    512,
@@ -253,6 +255,7 @@ func TestCheckAndInstall_RequiresChecksumManifest(t *testing.T) {
 	mgr := NewManager(Config{
 		LatestReleaseURL: srv.URL,
 		CurrentVersion:   func() string { return "v0.1.1" },
+		TargetOS:         "windows",
 		ExecutablePath:   func() (string, error) { return "C:\\temp\\Mila.exe", nil },
 		CanReplaceExe:    func(string) bool { return true },
 		MinAssetBytes:    512,
@@ -265,5 +268,76 @@ func TestCheckAndInstall_RequiresChecksumManifest(t *testing.T) {
 	status := mgr.CheckAndInstall(context.Background(), nil, nil)
 	if status.State != "error" || !strings.Contains(status.Error, DefaultChecksumAssetName) {
 		t.Fatalf("expected a missing-manifest error, got %+v", status)
+	}
+}
+
+func TestSelectAssetForPlatform_Linux(t *testing.T) {
+	assets := []ReleaseAsset{
+		{Name: "Mila.exe", BrowserDownloadURL: "https://example.com/Mila.exe"},
+		{Name: "Mila-linux-arm64", BrowserDownloadURL: "https://example.com/Mila-linux-arm64"},
+		{Name: "Mila-linux-amd64", BrowserDownloadURL: "https://example.com/Mila-linux-amd64"},
+		{Name: "Mila-linux-amd64.tar.gz", BrowserDownloadURL: "https://example.com/Mila-linux-amd64.tar.gz"},
+	}
+
+	amd, isInst := SelectAssetForPlatform(assets, true, "linux", "amd64")
+	if amd == nil || amd.Name != "Mila-linux-amd64" || isInst {
+		t.Fatalf("expected Mila-linux-amd64, got %+v isInst=%v", amd, isInst)
+	}
+
+	arm, isInst := SelectAssetForPlatform(assets, true, "linux", "arm64")
+	if arm == nil || arm.Name != "Mila-linux-arm64" || isInst {
+		t.Fatalf("expected Mila-linux-arm64, got %+v isInst=%v", arm, isInst)
+	}
+}
+
+func TestCheckAndInstall_LinuxELF(t *testing.T) {
+	fakeELF := append([]byte{0x7f, 'E', 'L', 'F'}, make([]byte, 2044)...)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Mila-linux-amd64":
+			_, _ = w.Write(fakeELF)
+		case "/SHA256SUMS.txt":
+			_, _ = w.Write([]byte(sha256Hex(fakeELF) + "  Mila-linux-amd64\n"))
+		default:
+			_ = json.NewEncoder(w).Encode(GitHubRelease{
+				TagName: "v0.2.0",
+				HTMLURL: "https://github.com/mila-desktop/desktop/releases/tag/v0.2.0",
+				Assets: []ReleaseAsset{
+					{Name: "Mila-linux-amd64", Size: int64(len(fakeELF)), BrowserDownloadURL: srv.URL + "/Mila-linux-amd64"},
+					{Name: DefaultChecksumAssetName, BrowserDownloadURL: srv.URL + "/SHA256SUMS.txt"},
+				},
+			})
+		}
+	}))
+	defer srv.Close()
+
+	applied := make(chan string, 1)
+	mgr := NewManager(Config{
+		LatestReleaseURL: srv.URL,
+		CurrentVersion:   func() string { return "v0.1.1" },
+		TargetOS:         "linux",
+		TargetArch:       "amd64",
+		ExecutablePath:   func() (string, error) { return "/tmp/Mila", nil },
+		CanReplaceExe:    func(string) bool { return true },
+		MinAssetBytes:    512,
+		ApplyUpdate: func(stagedPath, currentExePath string, _ int, _ bool) error {
+			_ = os.Remove(stagedPath)
+			applied <- currentExePath
+			return nil
+		},
+	})
+
+	initial := mgr.CheckAndInstall(context.Background(), nil, nil)
+	if initial.State != "downloading" {
+		t.Fatalf("expected downloading, got %+v", initial)
+	}
+	select {
+	case got := <-applied:
+		if got != "/tmp/Mila" {
+			t.Fatalf("unexpected target exe: %s", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for Linux ApplyUpdate")
 	}
 }

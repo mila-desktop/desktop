@@ -45,7 +45,7 @@
     align-items: center;
     gap: 10px;
     user-select: none;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 14px;
     line-height: 1;
   }
@@ -60,7 +60,7 @@
     align-items: center;
     gap: 4px;
     font-weight: 700;
-    color: var(--mila-cards-rating, var(--marlakit-yellow));
+    color: var(--mila-cards-rating, #f9e2af);
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }

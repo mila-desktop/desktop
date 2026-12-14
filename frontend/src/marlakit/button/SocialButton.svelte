@@ -108,7 +108,7 @@
   }
 
   .btn-text {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 14px;
     font-weight: 500;
     color: var(--mila-buttons-socialText, #1a1a1a);

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -110,6 +111,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/anime/schedule/week", s.handleScheduleWeek)
 	s.mux.HandleFunc("GET /api/v1/anime/genres", s.handleGenres)
 	s.mux.HandleFunc("GET /api/v1/anime/references", s.handleReferences)
+	s.mux.HandleFunc("GET /api/v1/anime/logo", s.handleAnimeLogo)
+	s.mux.HandleFunc("POST /api/v1/anime/logos", s.handleAnimeLogosBatch)
+	s.mux.HandleFunc("GET /api/v1/anime/episodes-meta", s.handleAnimeEpisodesMeta)
 
 	s.mux.HandleFunc("GET /api/v1/shikimori/search", s.handleShikimoriSearch)
 	s.mux.HandleFunc("GET /api/v1/shikimori/anime/{id}", s.handleShikimoriByID)
@@ -153,6 +157,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"status":       "ok",
 		"time":         time.Now().UTC().Format(time.RFC3339),
 		"mode":         "http",
+		"os":           runtime.GOOS,
+		"arch":         runtime.GOARCH,
 		"apiBase":      "/api/v1",
 		"extBase":      "/ext",
 		"capabilities": []string{"anime", "shikimori", "image", "diagnostics"},
@@ -344,6 +350,55 @@ func (s *Server) handleShikimoriByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeData(w, http.StatusOK, item)
+}
+
+func (s *Server) handleAnimeLogo(w http.ResponseWriter, r *http.Request) {
+	q := anime.LogoQuery{
+		MalID:        parseIntQuery(r, "mal_id", 0),
+		ShikiID:      parseIntQuery(r, "shiki_id", 0),
+		Title:        strings.TrimSpace(r.URL.Query().Get("title")),
+		TitleEnglish: strings.TrimSpace(r.URL.Query().Get("title_en")),
+	}
+	if q.MalID <= 0 && q.ShikiID <= 0 && q.Title == "" && q.TitleEnglish == "" {
+		writeError(w, http.StatusBadRequest, "missing mal_id, shiki_id, or title")
+		return
+	}
+	logoURL := s.anime.ResolveLogo(r.Context(), q)
+	writeData(w, http.StatusOK, map[string]string{"url": logoURL})
+}
+
+func (s *Server) handleAnimeLogosBatch(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Items []anime.LogoQuery `json:"items"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json payload")
+		return
+	}
+	if len(body.Items) > 60 {
+		body.Items = body.Items[:60]
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	resolved := s.anime.ResolveLogosBatch(ctx, body.Items)
+	writeData(w, http.StatusOK, resolved)
+}
+
+func (s *Server) handleAnimeEpisodesMeta(w http.ResponseWriter, r *http.Request) {
+	q := anime.LogoQuery{
+		MalID:        parseIntQuery(r, "mal_id", 0),
+		ShikiID:      parseIntQuery(r, "shiki_id", 0),
+		Title:        strings.TrimSpace(r.URL.Query().Get("title")),
+		TitleEnglish: strings.TrimSpace(r.URL.Query().Get("title_en")),
+	}
+	if q.MalID <= 0 && q.ShikiID <= 0 && q.Title == "" && q.TitleEnglish == "" {
+		writeError(w, http.StatusBadRequest, "missing mal_id, shiki_id, or title")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	meta := s.anime.ResolveEpisodesMeta(ctx, q)
+	writeData(w, http.StatusOK, meta)
 }
 
 func (s *Server) writeUpstreamError(w http.ResponseWriter, err error) {

@@ -1,5 +1,4 @@
 import { mount } from 'svelte'
-import './marlakit'
 import './app/style.css'
 import Mila from './app/mila.svelte'
 

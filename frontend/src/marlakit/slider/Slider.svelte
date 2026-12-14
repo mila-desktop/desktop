@@ -162,15 +162,15 @@
     position: relative;
     width: 100%;
     height: 3px;
-    border-radius: 999px;
+    border-radius: 0;
     background: rgba(255, 255, 255, 0.22);
     overflow: hidden;
-    transition: height 0.16s ease, background-color 0.16s ease;
+    transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
   }
 
   .marla-slider.is-capsule .marla-slider-rail {
-    height: 6px;
-    background: var(--mila-app-surfaceGlass, rgba(255, 255, 255, 0.08));
+    height: 4px;
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .marla-slider:hover:not(.is-disabled) .marla-slider-rail,
@@ -183,31 +183,31 @@
   .marla-slider.is-capsule:hover:not(.is-disabled) .marla-slider-rail,
   .marla-slider.is-capsule:focus-visible:not(.is-disabled) .marla-slider-rail,
   .marla-slider.is-capsule.is-dragging .marla-slider-rail {
-    height: 6px;
-    background: var(--mila-app-surfaceHover, rgba(255, 255, 255, 0.12));
+    height: 5px;
+    background: rgba(255, 255, 255, 0.24);
   }
 
   .marla-slider-fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 999px;
+    border-radius: 0;
     background: #ffffff;
   }
 
   .marla-slider.is-capsule .marla-slider-fill {
-    background: var(--mila-toggle-trackOn, var(--mila-accent-primary, #ffffff));
+    background: #ffffff;
   }
 
   .marla-slider-thumb {
     position: absolute;
     top: 50%;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 0;
     background: #ffffff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
     transform: translate(-50%, -50%) scale(0);
-    transition: transform 0.16s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
   }
 

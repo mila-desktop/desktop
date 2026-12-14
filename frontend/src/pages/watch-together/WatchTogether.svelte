@@ -1195,7 +1195,7 @@
 
   .wt-main-heading {
     margin: 0;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(24px, 2.5vw, 34px);
     font-weight: 800;
     letter-spacing: -0.03em;
@@ -1222,7 +1222,7 @@
   }
 
   .wt-room-name {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(22px, 2.3vw, 32px);
     font-weight: 800;
     letter-spacing: -0.025em;
@@ -1258,7 +1258,7 @@
     outline: none;
     background: transparent;
     color: #ffffff;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(22px, 2.3vw, 32px);
     font-weight: 800;
     letter-spacing: -0.025em;
@@ -1267,7 +1267,7 @@
   }
 
   .wt-seat-counter {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(13.5px, 1.15vw, 17px);
     font-weight: 700;
     line-height: 1;
@@ -1331,7 +1331,7 @@
   }
 
   .wt-slot-fallback {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     font-weight: 700;
     color: #ffffff;
@@ -1418,7 +1418,7 @@
   }
 
   .wt-choose-title {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(32px, 3.8vw, 48px);
     font-weight: 800;
     letter-spacing: -0.03em;
@@ -1431,7 +1431,7 @@
   }
 
   .wt-choose-sub {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     color: rgba(255, 255, 255, 0.34);
   }
@@ -1446,7 +1446,7 @@
 
   .wt-anime-title {
     margin: 0;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(32px, 4.1vw, 56px);
     font-weight: 700;
     line-height: 1.06;
@@ -1476,7 +1476,7 @@
   .wt-anime-desc {
     margin: 12px 0 0 0;
     max-width: 720px;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(14.5px, 1.3vw, 17px);
     font-weight: 400;
     line-height: 1.42;
@@ -1600,7 +1600,7 @@
     border-radius: 999px;
     background: #ffffff;
     color: #0c0c0c;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 9px;
     font-weight: 800;
     display: inline-flex;
@@ -1656,7 +1656,7 @@
   }
 
   .wt-rail-fallback {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     font-weight: 700;
   }
@@ -1717,7 +1717,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.02em;
@@ -1725,7 +1725,7 @@
   }
 
   .wt-kit-combo-sub-line {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11px;
     font-weight: 400;
     color: var(--mila-text-muted, rgba(255, 255, 255, 0.45));
@@ -1770,7 +1770,7 @@
     border-radius: 0;
     background: transparent;
     color: var(--mila-popup-itemText, rgba(255, 255, 255, 0.72));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;

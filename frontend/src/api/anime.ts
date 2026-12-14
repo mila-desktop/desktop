@@ -163,6 +163,7 @@ export interface PlayableEpisode {
   id: string;
   ordinal: number;
   name?: string;
+  description?: string;
   duration: number;
   preview?: string;
   opening?: SkipRange | null;
@@ -205,7 +206,10 @@ export interface HeroOpeningOption {
 
 export interface HomeSpotlightItem {
   shikiId: number;
+  malId?: number;
   title: string;
+  titleEnglish?: string;
+  titleLogo?: string;
   releaseAlias?: string;
   openingAlias?: string;
   openingEpisode?: number;
@@ -226,26 +230,38 @@ export interface HomeSpotlightItem {
 export interface HomeReleaseItem {
   id: string;
   shikiId?: number;
+  malId?: number;
   releaseAlias: string;
   searchQueries: string[];
   title: string;
+  titleEnglish?: string;
+  titleLogo?: string;
   titleLines: string[];
   description: string;
   poster: string;
+  backdrop?: string;
   fallbackPoster?: string;
   score?: number;
+  badgeText?: string;
+  isTop10?: boolean;
   tags: string[];
 }
 
 export interface HomeRecommendationItem {
   id: string;
   shikiId?: number;
+  malId?: number;
   releaseAlias?: string;
   searchQueries: string[];
   title: string;
+  titleEnglish?: string;
+  titleLogo?: string;
   poster: string;
+  backdrop?: string;
   fallbackPoster?: string;
   score?: number;
+  badgeText?: string;
+  isTop10?: boolean;
   tags: string[];
 }
 
@@ -255,7 +271,7 @@ export interface HomeFeeds {
   recommendations: HomeRecommendationItem[];
 }
 
-const HOME_CACHE_KEY = 'mila.cache.home.v3';
+const HOME_CACHE_KEY = 'mila.cache.home.v4';
 const HOME_CACHE_FRESH_MS = 20 * 60 * 1000;
 const HOME_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const SHIKI_CACHE_KEY = 'mila.cache.shiki.v1';
@@ -1324,7 +1340,7 @@ interface RawLibFeedItem {
   is_blocked_by_copyrights?: boolean;
   name?: { main?: string | null; english?: string | null } | null;
   shikimori?: { id?: number | null; rating?: number | null } | null;
-  mal?: { rating?: number | null } | null;
+  mal?: { id?: number | null; rating?: number | null } | null;
   rating?: { average?: number | null } | null;
   poster?: {
     src?: string | null;
@@ -1333,6 +1349,164 @@ interface RawLibFeedItem {
   } | null;
   genres?: Array<{ id?: number | null; name?: string | null }> | null;
   latest_episode?: { ordinal?: number | null } | null;
+}
+
+export interface TitleLogoRequestItem {
+  key: string;
+  mal_id?: number;
+  shiki_id?: number;
+  title?: string;
+  title_en?: string;
+}
+
+function toProxiedImageUrl(rawUrl: string, backendBase: string | null): string {
+  if (!rawUrl) return '';
+  if (rawUrl.startsWith('/api/v1/image?')) return rawUrl;
+  if (backendBase) {
+    return `${backendBase}/image?url=${encodeURIComponent(rawUrl)}`;
+  }
+  return rawUrl;
+}
+
+function deriveCardBadge(opts: { title?: string; isOngoing?: boolean; year?: number | null; ep?: number }): string | undefined {
+  const t = (opts.title ?? '').toLowerCase();
+  if (/(\b\d+(?:st|nd|rd|th)\s+season\b|\bseason\s+\d+\b|\bpart\s+\d+\b|\bсезон\s+\d+\b|\b\d+\s+сезон\b|\bii\b|\biii\b)/i.test(t)) {
+    return 'NEW SEASON';
+  }
+  if (opts.isOngoing) {
+    return 'NEW EPISODES';
+  }
+  const currentYear = new Date().getFullYear();
+  if (opts.year && opts.year >= currentYear - 1) {
+    return 'NEW';
+  }
+  return undefined;
+}
+
+async function fetchTitleLogosBatch(items: TitleLogoRequestItem[]): Promise<Record<string, string>> {
+  if (items.length === 0) return {};
+  const backendBase = await getBackendBase();
+  if (!backendBase) return {};
+  try {
+    const res = await fetchJsonWithTimeout<{ data?: Record<string, string> }>(
+      `${backendBase}/anime/logos`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items })
+      },
+      7500
+    );
+    const map = res?.data ?? {};
+    const proxied: Record<string, string> = {};
+    for (const [key, url] of Object.entries(map)) {
+      if (url) {
+        proxied[key] = toProxiedImageUrl(url, backendBase);
+      }
+    }
+    return proxied;
+  } catch {
+    return {};
+  }
+}
+
+export interface EpisodeMetaEntry {
+  absolute: number;
+  season: number;
+  episode: number;
+  name?: string;
+  overview?: string;
+  thumbnail?: string;
+}
+
+export interface AnimeArcEntry {
+  index: number;
+  name: string;
+  from: number;
+  to: number;
+}
+
+export interface EpisodesMetaPayload {
+  imdb_id?: string;
+  episodes: EpisodeMetaEntry[];
+  arcs: AnimeArcEntry[];
+}
+
+const episodesMetaCache = new Map<string, EpisodesMetaPayload>();
+
+export async function fetchEpisodesMeta(query: {
+  malId?: number;
+  shikiId?: number;
+  title?: string;
+  titleEnglish?: string;
+}): Promise<EpisodesMetaPayload> {
+  const backendBase = await getBackendBase();
+  if (!backendBase) return { episodes: [], arcs: [] };
+
+  const params = new URLSearchParams();
+  if (query.malId && query.malId > 0) params.set('mal_id', String(query.malId));
+  if (query.shikiId && query.shikiId > 0) params.set('shiki_id', String(query.shikiId));
+  if (query.title) params.set('title', query.title);
+  if (query.titleEnglish) params.set('title_en', query.titleEnglish);
+  const qs = params.toString();
+  if (!qs) return { episodes: [], arcs: [] };
+
+  const cached = episodesMetaCache.get(qs);
+  if (cached) return cached;
+
+  try {
+    const res = await fetchJsonWithTimeout<{ data?: EpisodesMetaPayload }>(
+      `${backendBase}/anime/episodes-meta?${qs}`,
+      undefined,
+      10000
+    );
+    const data = res?.data;
+    const episodes = Array.isArray(data?.episodes)
+      ? data.episodes.map((ep) => ({
+          ...ep,
+          thumbnail: ep.thumbnail ? toProxiedImageUrl(ep.thumbnail, backendBase) : undefined
+        }))
+      : [];
+    const arcs = Array.isArray(data?.arcs) ? data.arcs : [];
+    const payload: EpisodesMetaPayload = {
+      imdb_id: data?.imdb_id,
+      episodes,
+      arcs
+    };
+    if (episodes.length > 0 || arcs.length > 0) {
+      episodesMetaCache.set(qs, payload);
+    }
+    return payload;
+  } catch {
+    return { episodes: [], arcs: [] };
+  }
+}
+
+export async function fetchSingleTitleLogo(query: {
+  malId?: number;
+  shikiId?: number;
+  title?: string;
+  titleEnglish?: string;
+}): Promise<string> {
+  const backendBase = await getBackendBase();
+  if (!backendBase) return '';
+  const params = new URLSearchParams();
+  if (query.malId && query.malId > 0) params.set('mal_id', String(query.malId));
+  if (query.shikiId && query.shikiId > 0) params.set('shiki_id', String(query.shikiId));
+  if (query.title) params.set('title', query.title);
+  if (query.titleEnglish) params.set('title_en', query.titleEnglish);
+  if (!params.toString()) return '';
+  try {
+    const res = await fetchJsonWithTimeout<{ data?: { url?: string } }>(
+      `${backendBase}/anime/logo?${params.toString()}`,
+      undefined,
+      6500
+    );
+    const raw = res?.data?.url ?? '';
+    return raw ? toProxiedImageUrl(raw, backendBase) : '';
+  } catch {
+    return '';
+  }
 }
 
 function franchiseKey(rawTitle: string): string {
@@ -1421,7 +1595,9 @@ function mapShikiToSpotlight(art: ShikiArtwork, releaseAlias?: string): HomeSpot
 
   return {
     shikiId: art.id,
+    malId: art.id,
     title: art.english || art.name || art.russian || 'Anime',
+    titleEnglish: art.english || art.name || '',
     releaseAlias,
     searchQueries: [art.name, art.english, art.russian].filter(Boolean),
     bg: shots[0] ?? art.posterOriginal ?? '',
@@ -1584,11 +1760,11 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
       spotlight.push(mapShikiToSpotlight(art, aliasByShikiId.get(art.id)));
     }
 
-    // 2. New Releases (4 live latest releases from AniLiberty, enriched with Shikimori metadata)
+    // 2. New Releases (live latest releases from AniLiberty, enriched with Shikimori metadata)
     const releases: HomeReleaseItem[] = [];
     const seenAliases = new Set<string>();
     for (const r of latestRaw) {
-      if (releases.length >= 4) break;
+      if (releases.length >= 8) break;
       if (!r.alias || seenAliases.has(r.alias) || r.is_blocked_by_copyrights) continue;
       const shiki = r.shikimori?.id ? shikiCache.get(r.shikimori.id) : undefined;
       const libPoster = resolveLibUrl(r.poster?.src || r.poster?.optimized?.src || r.poster?.preview);
@@ -1598,6 +1774,7 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
 
       seenAliases.add(r.alias);
       const title = shiki?.english || r.name?.english || r.name?.main || 'Anime';
+      const titleEnglish = shiki?.english || r.name?.english || '';
       const rawScore = shiki?.score && shiki.score > 0 ? shiki.score : (r.shikimori?.rating || r.mal?.rating || 0);
       const epCount = r.episodes_total || r.latest_episode?.ordinal || undefined;
       const libTags = [
@@ -1607,6 +1784,7 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
       ].filter(Boolean);
       const tags = shiki ? buildMetaTags(shiki) : libTags;
       const descSource = pickArtworkDescription(shiki) || cleanBBCode(r.description);
+      const backdrop = shiki?.screenshots?.[0] || shiki?.screenshots?.[1] || poster;
 
       if (r.shikimori?.id) usedShikiIds.add(r.shikimori.id);
       const fKey = franchiseKey(title);
@@ -1615,22 +1793,27 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
       releases.push({
         id: r.alias,
         shikiId: r.shikimori?.id ?? undefined,
+        malId: r.mal?.id ?? r.shikimori?.id ?? undefined,
         releaseAlias: r.alias,
         searchQueries: [r.name?.english ?? '', r.name?.main ?? '', shiki?.name ?? ''].filter(Boolean),
         title,
+        titleEnglish: titleEnglish || undefined,
         titleLines: splitTitleLines(title),
         description: truncateDescription(descSource, 380),
         poster,
+        backdrop,
         fallbackPoster: shikiPoster && shikiPoster !== poster ? shikiPoster : undefined,
         score: rawScore > 0 ? Number(rawScore.toFixed(1)) : undefined,
+        badgeText: deriveCardBadge({ title, isOngoing: Boolean(r.is_ongoing), year: r.year, ep: epCount }),
+        isTop10: rawScore >= 8.0,
         tags: tags.length > 0 ? tags : libTags
       });
     }
 
-    // 3. Recommendations (5 distinct high-rated posters from AniLiberty recommended + Shikimori ranked)
+    // 3. Recommendations / Popular In Mila (distinct high-rated titles from AniLiberty & Shikimori)
     const recommendations: HomeRecommendationItem[] = [];
     for (const r of recRaw) {
-      if (recommendations.length >= 3) break;
+      if (recommendations.length >= 4) break;
       if (!r.alias || seenAliases.has(r.alias) || r.is_blocked_by_copyrights) continue;
       const sid = r.shikimori?.id ?? undefined;
       if (sid && usedShikiIds.has(sid)) continue;
@@ -1642,6 +1825,7 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
       if (!poster) continue;
 
       const title = shiki?.english || r.name?.english || r.name?.main || 'Anime';
+      const titleEnglish = shiki?.english || r.name?.english || '';
       const fKey = franchiseKey(title);
       if (fKey && usedFranchises.has(fKey)) continue;
 
@@ -1649,22 +1833,28 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
       if (sid) usedShikiIds.add(sid);
       if (fKey) usedFranchises.add(fKey);
       const rawScore = shiki?.score && shiki.score > 0 ? shiki.score : (r.shikimori?.rating || r.mal?.rating || 0);
+      const backdrop = shiki?.screenshots?.[0] || shiki?.screenshots?.[1] || poster;
 
       recommendations.push({
         id: r.alias,
         shikiId: sid,
+        malId: r.mal?.id ?? sid,
         releaseAlias: r.alias,
         searchQueries: [r.name?.english ?? '', r.name?.main ?? '', shiki?.name ?? ''].filter(Boolean),
         title,
+        titleEnglish: titleEnglish || undefined,
         poster,
+        backdrop,
         fallbackPoster: shikiPoster && shikiPoster !== poster ? shikiPoster : undefined,
         score: rawScore > 0 ? Number(rawScore.toFixed(1)) : undefined,
+        badgeText: deriveCardBadge({ title, isOngoing: Boolean(r.is_ongoing), year: r.year }),
+        isTop10: rawScore >= 8.2,
         tags: shiki ? buildMetaTags(shiki) : []
       });
     }
 
     for (const art of [...topLibArts, ...rankedArts]) {
-      if (recommendations.length >= 5) break;
+      if (recommendations.length >= 10) break;
       if (!art.posterOriginal || usedShikiIds.has(art.id)) continue;
       const title = art.english || art.name || art.russian || 'Anime';
       const fKey = franchiseKey(title);
@@ -1673,20 +1863,66 @@ export async function loadHomeFeeds(forceRefresh = false): Promise<HomeFeeds> {
       const libPoster = libPosterByShikiId.get(art.id) ?? '';
       const shikiPoster = art.posterOriginal || art.posterMain;
       const poster = libPoster || shikiPoster;
+      const backdrop = art.screenshots?.[0] || art.screenshots?.[1] || poster;
 
       usedShikiIds.add(art.id);
       if (fKey) usedFranchises.add(fKey);
       recommendations.push({
         id: `shiki-${art.id}`,
         shikiId: art.id,
+        malId: art.id,
         releaseAlias: aliasByShikiId.get(art.id),
         searchQueries: [art.name, art.english, art.russian].filter(Boolean),
         title,
+        titleEnglish: art.english || art.name || undefined,
         poster,
+        backdrop,
         fallbackPoster: shikiPoster && shikiPoster !== poster ? shikiPoster : undefined,
         score: art.score > 0 ? Number(art.score.toFixed(1)) : undefined,
+        badgeText: deriveCardBadge({ title, isOngoing: art.status === 'ongoing', year: art.year }),
+        isTop10: art.score >= 8.4 || recommendations.length < 3,
         tags: buildMetaTags(art)
       });
+    }
+
+    // 4. Resolve transparent PNG title logos in parallel via Go backend parser.
+    const logoQueries: TitleLogoRequestItem[] = [];
+    for (const s of spotlight) {
+      logoQueries.push({
+        key: `spot:${s.shikiId}`,
+        mal_id: s.malId ?? s.shikiId,
+        shiki_id: s.shikiId,
+        title: s.title,
+        title_en: s.titleEnglish || s.title
+      });
+    }
+    for (const r of releases) {
+      logoQueries.push({
+        key: `rel:${r.id}`,
+        mal_id: r.malId ?? r.shikiId,
+        shiki_id: r.shikiId,
+        title: r.title,
+        title_en: r.titleEnglish || r.title
+      });
+    }
+    for (const rec of recommendations) {
+      logoQueries.push({
+        key: `rec:${rec.id}`,
+        mal_id: rec.malId ?? rec.shikiId,
+        shiki_id: rec.shikiId,
+        title: rec.title,
+        title_en: rec.titleEnglish || rec.title
+      });
+    }
+    const logoMap = await fetchTitleLogosBatch(logoQueries);
+    for (const s of spotlight) {
+      if (logoMap[`spot:${s.shikiId}`]) s.titleLogo = logoMap[`spot:${s.shikiId}`];
+    }
+    for (const r of releases) {
+      if (logoMap[`rel:${r.id}`]) r.titleLogo = logoMap[`rel:${r.id}`];
+    }
+    for (const rec of recommendations) {
+      if (logoMap[`rec:${rec.id}`]) rec.titleLogo = logoMap[`rec:${rec.id}`];
     }
 
     const result: HomeFeeds = { spotlight, releases, recommendations };

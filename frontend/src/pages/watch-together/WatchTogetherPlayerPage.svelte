@@ -29,8 +29,7 @@
   import MainButton from '../../marlakit/button/MainButton.svelte';
   import ComboBox from '../../marlakit/combo/ComboBox.svelte';
   import type { ComboSection } from '../../marlakit/combo/types';
-  import EpisodeThumb from '../anime/EpisodeThumb.svelte';
-  import TorrentPopup from '../anime/TorrentPopup.svelte';
+  import EpisodeThumb from './EpisodeThumb.svelte';
   import type { TorrentSearchItem } from '../../api/providers/torrent';
   import { episodeProgressMap, getEpisodeProgress } from '../../app/history.svelte';
   import { auth } from '../../app/auth.svelte';
@@ -1549,18 +1548,6 @@
   </div>
 </div>
 
-<TorrentPopup
-  open={torrentsOpen}
-  title={displayTitle}
-  poster={posterUrl}
-  loading={torrentsLoading}
-  error={torrentsError}
-  results={torrentResults}
-  onclose={() => {
-    torrentsOpen = false;
-  }}
-  onselect={(item) => void handleLaunchTorrent(item)}
-/>
 
 <style>
   .wt-player-page {
@@ -1655,7 +1642,7 @@
   }
 
   .wt-np-title {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
@@ -1730,7 +1717,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11.5px;
     font-weight: 700;
     color: #ffffff;
@@ -1925,7 +1912,7 @@
     box-sizing: border-box;
     flex-shrink: 0;
     user-select: none;
-    font-family: 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     --wails-draggable: no-drag;
   }
 
@@ -2015,7 +2002,7 @@
   }
 
   .wt-chat-title {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 700;
     letter-spacing: -0.015em;
@@ -2050,7 +2037,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 9.5px;
     font-weight: 700;
     color: #ffffff;
@@ -2113,14 +2100,14 @@
   .wt-chat-empty {
     margin: auto 0;
     text-align: center;
-    font-family: 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.22);
   }
 
   .wt-msg-system {
     align-self: center;
-    font-family: 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11px;
     color: rgba(255, 255, 255, 0.24);
     padding: 2px 6px;
@@ -2182,7 +2169,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 10.5px;
     font-weight: 700;
     color: #ffffff;
@@ -2212,7 +2199,7 @@
   }
 
   .wt-bubble-text {
-    font-family: 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 400;
     line-height: 1.38;
@@ -2223,7 +2210,7 @@
   .wt-msg-time {
     align-self: flex-end;
     padding: 1px 6px 0;
-    font-family: 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 10px;
     color: rgba(255, 255, 255, 0.32);
     line-height: 1;
@@ -2251,7 +2238,7 @@
     outline: none;
     background: transparent;
     color: var(--mila-text-primary, #ffffff);
-    font-family: 'Medeo Sans', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12.5px;
   }
 
@@ -2299,7 +2286,7 @@
 
   .wt-room-main-title {
     margin: 0;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(22px, 2.2vw, 28px);
     font-weight: 800;
     letter-spacing: -0.025em;
@@ -2312,7 +2299,7 @@
   }
 
   .wt-seat-inline {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(13px, 1.1vw, 16px);
     font-weight: 700;
     line-height: 1;
@@ -2361,7 +2348,7 @@
     gap: 14px;
     padding: 24px;
     text-align: center;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 15px;
     color: rgba(255, 255, 255, 0.6);
   }
@@ -2402,7 +2389,7 @@
 
   .section-heading {
     margin: 0;
-    font-family: 'PP Monument Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: clamp(20px, 2vw, 24px);
     font-weight: 900;
     color: var(--mila-text-heading, #e4e4e7);
@@ -2410,7 +2397,7 @@
   }
 
   .section-count {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 14px;
     color: var(--mila-text-muted, rgba(255, 255, 255, 0.42));
   }
@@ -2430,7 +2417,7 @@
     border-radius: 11px;
     background: var(--mila-app-surfaceGlass, rgba(255, 255, 255, 0.04));
     color: var(--mila-text-secondary, rgba(255, 255, 255, 0.72));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -2479,7 +2466,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;

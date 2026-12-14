@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mila
+Comment=Minimalist desktop anime streaming client
+Exec=Mila %u
+Icon=mila
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=x-scheme-handler/mila;
+StartupWMClass=Mila

@@ -32,6 +32,7 @@ type Mila struct {
 	updater          *updater.Manager
 	trayMgr          *tray.Manager
 	trayIconICO      []byte
+	trayIconPNG      []byte
 	isFullscreen     atomic.Bool
 	isPip            atomic.Bool
 	runtimeStarted   atomic.Bool
@@ -59,6 +60,11 @@ func openSystemBrowser(targetURL string) {
 // SetTrayIcon stores the embedded .ico payload used for the native system tray icon.
 func (m *Mila) SetTrayIcon(ico []byte) {
 	m.trayIconICO = ico
+}
+
+// SetTrayIconPNG stores the embedded .png payload used for Linux/freedesktop system tray icons.
+func (m *Mila) SetTrayIconPNG(png []byte) {
+	m.trayIconPNG = png
 }
 
 // SetTrayPlaying updates the system tray playback label (Pause vs Resume).
@@ -139,7 +145,10 @@ func (m *Mila) Startup(ctx context.Context) {
 
 	wailsRuntime.WindowSetMinSize(ctx, 858, 651)
 	if restored, ok := screen.LoadClampedWindowGeometry(m.windowStatePath); ok {
-		wailsRuntime.WindowSetSize(ctx, restored.Width, restored.Height)
+		curW, curH := wailsRuntime.WindowGetSize(ctx)
+		if curW != restored.Width || curH != restored.Height {
+			wailsRuntime.WindowSetSize(ctx, restored.Width, restored.Height)
+		}
 		wailsRuntime.WindowSetPosition(ctx, restored.X, restored.Y)
 		if restored.Maximized {
 			wailsRuntime.WindowMaximise(ctx)
@@ -184,6 +193,7 @@ func (m *Mila) Startup(ctx context.Context) {
 	m.trayMgr = tray.NewManager(tray.Config{
 		Tooltip: "Mila",
 		IconICO: m.trayIconICO,
+		IconPNG: m.trayIconPNG,
 		Playing: false,
 		Visible: true,
 		Callbacks: tray.Callbacks{
@@ -353,6 +363,8 @@ func (m *Mila) GetContractInfo() (string, error) {
 		"data": map[string]any{
 			"status":       "ok",
 			"mode":         "wails",
+			"os":           runtime.GOOS,
+			"arch":         runtime.GOARCH,
 			"apiBase":      "/api/v1",
 			"extBase":      "/ext",
 			"version":      version.Current(),

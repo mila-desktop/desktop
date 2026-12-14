@@ -2,14 +2,15 @@
   interface Props {
     class?: string;
     ariaLabel?: string;
+    tight?: boolean;
   }
 
-  let { class: className = '', ariaLabel = 'Mila' }: Props = $props();
+  let { class: className = '', ariaLabel = 'Mila', tight = false }: Props = $props();
 </script>
 
 <svg
   class="mila-logo-svg {className}"
-  viewBox="0 0 67 66"
+  viewBox={tight ? '10 26 47 14' : '0 0 67 66'}
   fill="none"
   xmlns="http://www.w3.org/2000/svg"
   role="img"

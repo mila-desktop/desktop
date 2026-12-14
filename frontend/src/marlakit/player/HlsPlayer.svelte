@@ -3,25 +3,12 @@
   import type { ErrorData } from 'hls.js';
   import { MorphIcon } from 'morphicons/svelte';
   import {
-    Play,
-    Pause,
-    Volume1,
     Volume2,
     VolumeX,
-    Maximize,
-    Minimize,
-    PictureInPicture2,
-    Settings,
-    SlidersHorizontal,
-    SkipBack,
     SkipForward,
-    AudioLines,
     FastForward,
-    MessageSquare,
     RotateCcw,
-    ArrowRightLeft,
-    ArrowUpLeft,
-    X
+    ArrowRightLeft
   } from 'lucide';
   import { onDestroy, untrack } from 'svelte';
   import { fade, fly, scale } from 'svelte/transition';
@@ -30,7 +17,6 @@
   import ComboBox from '../combo/ComboBox.svelte';
   import type { ComboSection } from '../combo/types';
   import Slider from '../slider/Slider.svelte';
-  import Toggle from '../toggle/Toggle.svelte';
   import { t } from '../../app/i18n.svelte';
   import { getLoadedHls, loadHls } from '../../app/hlsLoader';
   import { releaseVideoElementBuffers, safeStorageSet } from '../../app/lifecycle';
@@ -2594,16 +2580,6 @@
         <span class="ffmpeg-status">{ffmpegNotice}</span>
       {/if}
     </div>
-  {:else if !playing && !errorText && controlsVisible}
-    <button
-      type="button"
-      class="center-play"
-      aria-label="Play"
-      onclick={togglePlay}
-      transition:scale={{ start: 0.72, duration: 200, easing: cubicOut }}
-    >
-      <MorphIcon icon={Play} size={54} fill="currentColor" strokeWidth={0} />
-    </button>
   {/if}
 
   {#if errorText}
@@ -2663,7 +2639,6 @@
         {/if}
       </div>
       <div class="top-bar-right">
-        <span class="quality-badge">{activeQualityLabel}</span>
         {#if isPip && !isFullscreen}
           {#if onexpandpip}
             <button
@@ -2678,7 +2653,9 @@
                 onexpandpip?.();
               }}
             >
-              <MorphIcon icon={ArrowUpLeft} size={15} strokeWidth={2.1} />
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
+              </svg>
             </button>
           {/if}
           {#if onclosepip}
@@ -2694,7 +2671,9 @@
                 onclosepip?.();
               }}
             >
-              <MorphIcon icon={X} size={15} strokeWidth={2.1} />
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+              </svg>
             </button>
           {/if}
         {/if}
@@ -2703,109 +2682,11 @@
   {/if}
 
   <div class="controls-dock" class:visible={controlsVisible}>
-    <!-- Timeline -->
-    <div
-      bind:this={seekEl}
-      class="seek-track"
-      role="slider"
-      tabindex="0"
-      aria-label="Seek timeline"
-      aria-valuemin={0}
-      aria-valuemax={duration}
-      aria-valuenow={currentTime}
-      onpointerdown={handleSeekPointerDown}
-      onpointermove={(e) => seekFromPointer(e.clientX)}
-      onpointerup={handleSeekPointerUp}
-      onpointerleave={() => {
-        cachedSeekRect = null;
-        if (!draggingSeek) hoverTime = null;
-      }}
-    >
-      {#if hoverTime !== null}
-        {@const canPreviewFrame = previewMediaSpec.mode !== 'none' && !isPip}
-        <div
-          class="seek-tooltip"
-          class:has-frame={canPreviewFrame}
-          in:fly={{ y: 6, duration: 150, easing: cubicOut }}
-          out:fade={{ duration: 100 }}
-          style:left={canPreviewFrame
-            ? `clamp(88px, ${hoverPct}%, calc(100% - 88px))`
-            : `clamp(34px, ${hoverPct}%, calc(100% - 34px))`}
-        >
-          {#if canPreviewFrame}
-            <div class="seek-preview-frame" class:is-ready={previewHasFrame}>
-              <canvas bind:this={previewCanvasEl} class="seek-preview-canvas" width="160" height="90"></canvas>
-            </div>
-          {/if}
-          <div class="seek-tooltip-meta">
-            {#if hoverSegmentLabel}
-              <span class="seek-segment-tag">{hoverSegmentLabel}</span>
-            {/if}
-            <span class="seek-time-text">{formatTime(hoverTime)}</span>
-          </div>
-        </div>
-      {/if}
-      <div class="seek-rail">
-        <div class="seek-buffered" style:width="{bufferedPct}%"></div>
-        {#if openingMarkerPct}
-          <div
-            class="seek-marker"
-            style:left="{openingMarkerPct.left}%"
-            style:width="{openingMarkerPct.width}%"
-          ></div>
-        {/if}
-        {#if endingMarkerPct}
-          <div
-            class="seek-marker"
-            style:left="{endingMarkerPct.left}%"
-            style:width="{endingMarkerPct.width}%"
-          ></div>
-        {/if}
-        <div class="seek-fill" style:width="{progressPct}%"></div>
-      </div>
-      <div class="seek-thumb" style:left="{progressPct}%"></div>
-    </div>
-
-    <div class="controls-row">
+    <div class="controls-row" class:is-pip-row={isPip && !isFullscreen}>
       <div class="controls-left">
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label={playing ? 'Pause' : 'Play'}
-          onclick={togglePlay}
-        >
-          <MorphIcon
-            icon={playing ? Pause : Play}
-            size={18}
-            fill="currentColor"
-            strokeWidth={0}
-            spring="snappy"
-          />
-        </button>
-
-        {#if hasPrev && (!isPip || isFullscreen)}
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Previous episode"
-            title="Previous episode (P)"
-            onclick={() => onprev?.()}
-          >
-            <MorphIcon icon={SkipBack} size={17} strokeWidth={1.8} />
-          </button>
-        {/if}
-
-        {#if hasNext}
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Next episode"
-            title="Next episode (N)"
-            onclick={() => onnext?.()}
-          >
-            <MorphIcon icon={SkipForward} size={18} strokeWidth={1.8} />
-          </button>
-        {/if}
+        <span class="time-readout">
+          {formatTime(currentTime)} <span class="time-sep">{formatTime(duration)}</span>
+        </span>
 
         <div
           class="volume-group"
@@ -2820,32 +2701,148 @@
             aria-label={muted ? 'Unmute' : 'Mute'}
             onclick={toggleMute}
           >
-            <MorphIcon
-              icon={muted || volume === 0 ? VolumeX : volume <= 0.5 ? Volume1 : Volume2}
-              size={18}
-              strokeWidth={1.8}
-              spring="snappy"
-            />
+            {#if muted || volume === 0}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                <path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+              </svg>
+            {:else if volume <= 0.5}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                <path d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z" />
+              </svg>
+            {:else}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+              </svg>
+            {/if}
           </button>
-          <Slider
-            class="volume-slider"
-            value={muted ? 0 : volume}
-            min={0}
-            max={1}
-            step={0.01}
-            ariaLabel="Volume"
-            onchange={(v) => setVolume(v)}
-          />
+          <div class="volume-slider-reveal">
+            <Slider
+              class="volume-slider"
+              value={muted ? 0 : volume}
+              min={0}
+              max={1}
+              step={0.01}
+              ariaLabel="Volume"
+              onchange={(v) => setVolume(v)}
+            />
+          </div>
         </div>
+      </div>
 
-        <span class="time-readout">
-          {formatTime(currentTime)} <span class="time-sep">/</span> {formatTime(duration)}
-        </span>
+      <div class="controls-center">
+        {#if !isPip || isFullscreen}
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Rewind 10 seconds"
+            title="-10s"
+            onclick={() => seekTo(Math.max(0, currentTime - 10))}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+              <path d="M11.99 5V1l-5 5 5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6h-2c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8zm-1.1 11h-.85v-3.26l-1.01.31v-.69l1.77-.63h.09V16zm4.28-1.76c0 .32-.03.6-.1.82s-.17.42-.29.57-.28.26-.45.33-.37.1-.59.1-.41-.03-.59-.1-.33-.18-.46-.33-.23-.34-.3-.57-.11-.5-.11-.82v-.74c0-.32.03-.6.1-.82s.17-.42.29-.57.28-.26.45-.33.37-.1.59-.1.41.03.59.1.33.18.46.33.23.34.3.57.11.5.11.82v.74zm-.85-.86c0-.19-.01-.35-.04-.48s-.07-.23-.12-.31-.11-.14-.19-.17-.16-.05-.25-.05-.18.02-.25.05-.14.09-.19.17-.09.18-.12.31-.04.29-.04.48v.97c0 .19.01.35.04.48s.07.24.12.32.11.14.19.17.16.05.25.05.18-.02.25-.05.14-.09.19-.17.09-.19.12-.32.04-.29.04-.48v-.97z" />
+            </svg>
+          </button>
+        {/if}
+
+        {#if hasPrev && (!isPip || isFullscreen)}
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Previous episode"
+            title="Previous episode (P)"
+            onclick={() => onprev?.()}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+            </svg>
+          </button>
+        {/if}
+
+        <button
+          type="button"
+          class="play-circle-btn"
+          aria-label={playing ? 'Pause' : 'Play'}
+          onclick={togglePlay}
+        >
+          {#if playing}
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+            </svg>
+          {:else}
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          {/if}
+        </button>
+
+        {#if hasNext}
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Next episode"
+            title="Next episode (N)"
+            onclick={() => onnext?.()}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+            </svg>
+          </button>
+        {/if}
+
+        {#if !isPip || isFullscreen}
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Forward 10 seconds"
+            title="+10s"
+            onclick={() => seekTo(Math.min(duration || currentTime + 10, currentTime + 10))}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+              <path d="M18 13c0 3.31-2.69 6-6 6s-6-2.69-6-6 2.69-6 6-6v4l5-5-5-5v4c-4.42 0-8 3.58-8 8s3.58 8 8 8 8-3.58 8-8h-2zm-7.14 3h-.85v-3.26l-1.01.31v-.69l1.77-.63h.09V16zm4.31-1.76c0 .32-.03.6-.1.82s-.17.42-.29.57-.28.26-.45.33-.37.1-.59.1-.41-.03-.59-.1-.33-.18-.46-.33-.23-.34-.3-.57-.11-.5-.11-.82v-.74c0-.32.03-.6.1-.82s.17-.42.29-.57.28-.26.45-.33.37-.1.59-.1.41.03.59.1.33.18.46.33.23.34.3.57.11.5.11.82v.74zm-.85-.86c0-.19-.01-.35-.04-.48s-.07-.23-.12-.31-.11-.14-.19-.17-.16-.05-.25-.05-.18.02-.25.05-.14.09-.19.17-.09.18-.12.31-.04.29-.04.48v.97c0 .19.01.35.04.48s.07.24.12.32.11.14.19.17.16.05.25.05.18-.02.25-.05.14-.09.19-.17.09-.19.12-.32.04-.29.04-.48v-.97z" />
+            </svg>
+          </button>
+        {/if}
       </div>
 
       <div class="controls-right">
         {#if !isPip || isFullscreen}
-          <!-- Voiceover / Audio track selector -->
+          <!-- Inline expandable speed strip (Material speed icon + slide-out options) -->
+          <div class="speed-inline-wrap" class:is-open={activeMenu === 'speed'}>
+            <button
+              type="button"
+              class="icon-btn"
+              class:is-active={activeMenu === 'speed' || Math.abs(playbackRate - 1) > 0.01}
+              aria-label="Playback speed"
+              aria-expanded={activeMenu === 'speed'}
+              title={`Speed (${playbackRate}x)`}
+              onclick={() => {
+                activeMenu = activeMenu === 'speed' ? 'none' : 'speed';
+                scheduleHideControls();
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                <path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z" />
+              </svg>
+            </button>
+            <div class="speed-inline-strip" role="group" aria-label="Speed options">
+              {#each SPEED_OPTIONS as rate (rate)}
+                <button
+                  type="button"
+                  class="speed-chip"
+                  class:is-selected={Math.abs(playbackRate - rate) < 0.01}
+                  onclick={() => {
+                    setSpeed(rate, true);
+                    activeMenu = 'none';
+                    scheduleHideControls();
+                  }}
+                >
+                  {rate}x
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <!-- Voiceover / Audio / Subtitles selector (Material subtitles icon) -->
           {#if voiceComboSections.length > 0}
             <ComboBox
               open={activeMenu === 'voice'}
@@ -2885,8 +2882,19 @@
                 }
               }}
             >
-              {#snippet icon()}
-                <MorphIcon icon={AudioLines} size={14} strokeWidth={1.9} />
+              {#snippet trigger({ open, toggle })}
+                <button
+                  type="button"
+                  class="icon-btn"
+                  class:is-active={open}
+                  aria-label="Audio and subtitles"
+                  title={activeVoiceLabel || 'Audio & Subtitles'}
+                  onclick={toggle}
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z" />
+                  </svg>
+                </button>
               {/snippet}
               {#snippet subFooter(parentOpt)}
                 {#if parentOpt.value === 'cat:mix' && dubAudio && onduboffsetchange}
@@ -2922,23 +2930,7 @@
             </ComboBox>
           {/if}
 
-          <!-- Speed & Quality -->
-          <ComboBox
-            open={activeMenu === 'speed'}
-            value={playbackRate}
-            options={speedComboOptions}
-            label={`${playbackRate}x`}
-            ariaLabel="Playback speed"
-            placement="top-right"
-            minWidth={112}
-            ontoggle={(isOpen) => {
-              activeMenu = isOpen ? 'speed' : 'none';
-              scheduleHideControls();
-            }}
-            onselect={(opt) => setSpeed(Number(opt.value), true)}
-          />
-
-          <!-- Quality selector (defaults to highest fixed resolution) -->
+          <!-- Quality selector (Material HD icon) -->
           {#if levels.length > 0}
             <ComboBox
               open={activeMenu === 'quality'}
@@ -2954,85 +2946,22 @@
               }}
               onselect={(opt) => setQuality(Number(opt.value))}
             >
-              {#snippet icon()}
-                <MorphIcon icon={Settings} size={14} strokeWidth={1.9} />
+              {#snippet trigger({ open, toggle })}
+                <button
+                  type="button"
+                  class="icon-btn"
+                  class:is-active={open}
+                  aria-label="Video quality"
+                  title={selectedLevel === -1 ? `Auto (${activeQualityLabel})` : activeQualityLabel}
+                  onclick={toggle}
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 11H9.5v-2h-2v2H6V9h1.5v2.5h2V9H11v6zm7-1c0 .55-.45 1-1 1h-.75v1.5h-1.5V15H14c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v4zm-3.5-.5h2v-3h-2v3z" />
+                  </svg>
+                </button>
               {/snippet}
             </ComboBox>
           {/if}
-
-          <!-- Playback settings -->
-          <div class="appearance-wrap">
-            <button
-              type="button"
-              class="icon-btn"
-              class:is-active={activeMenu === 'appearance'}
-              aria-label={t('player.settings')}
-              aria-expanded={activeMenu === 'appearance'}
-              title={t('player.settings')}
-              onclick={() => {
-                activeMenu = activeMenu === 'appearance' ? 'none' : 'appearance';
-                scheduleHideControls();
-              }}
-            >
-              <MorphIcon icon={SlidersHorizontal} size={16} strokeWidth={1.9} />
-            </button>
-
-            {#if activeMenu === 'appearance'}
-              <!-- svelte-ignore a11y_click_events_have_key_events -->
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <div
-                class="appearance-popover"
-                onclick={(e) => e.stopPropagation()}
-                transition:fly={{ y: 6, duration: 170, easing: cubicOut }}
-              >
-                <div class="ap-head">
-                  <span class="ap-title">{t('player.settings')}</span>
-                  <button
-                    type="button"
-                    class="ap-reset"
-                    onclick={() => saveVideoPrefs({ ...DEFAULT_VIDEO_PREFS })}
-                  >
-                    {t('player.reset')}
-                  </button>
-                </div>
-
-                <div class="ap-toggles">
-                  <label class="ap-toggle-row">
-                    <span class="ap-toggle-label">{t('player.autoNext')}</span>
-                    <Toggle
-                      checked={videoPrefs.autoNext}
-                      ariaLabel={t('player.autoNext')}
-                      onchange={(checked) => saveVideoPrefs({ ...videoPrefs, autoNext: checked })}
-                    />
-                  </label>
-                  <label class="ap-toggle-row">
-                    <span class="ap-toggle-label">{t('player.autoSkip')}</span>
-                    <Toggle
-                      checked={videoPrefs.autoSkip}
-                      ariaLabel={t('player.autoSkip')}
-                      onchange={(checked) => saveVideoPrefs({ ...videoPrefs, autoSkip: checked })}
-                    />
-                  </label>
-                </div>
-
-                <div class="ap-group ap-slider-group">
-                  <div class="ap-label-row">
-                    <span class="ap-label">{t('player.brightness')}</span>
-                    <span class="ap-value">{Math.round(videoPrefs.brightness * 100)}%</span>
-                  </div>
-                  <Slider
-                    class="ap-brightness-slider"
-                    value={videoPrefs.brightness}
-                    min={0.6}
-                    max={1.4}
-                    step={0.05}
-                    ariaLabel={t('player.brightness')}
-                    onchange={(val) => saveVideoPrefs({ ...videoPrefs, brightness: val })}
-                  />
-                </div>
-              </div>
-            {/if}
-          </div>
         {/if}
 
         {#if ontogglechat && (!isPip || isFullscreen)}
@@ -3047,13 +2976,16 @@
               scheduleHideControls();
             }}
           >
-            <MorphIcon icon={MessageSquare} size={17} strokeWidth={1.85} />
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+              <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" />
+            </svg>
             {#if !chatOpen && chatUnread > 0}
               <span class="chat-unread-dot" aria-hidden="true"></span>
             {/if}
           </button>
         {/if}
 
+        <!-- Picture-in-Picture (Material picture_in_picture_alt icon) -->
         <button
           type="button"
           class="icon-btn"
@@ -3062,22 +2994,89 @@
           title={isPip ? 'Return to page player' : 'Mini-player (Picture in picture)'}
           onclick={() => void togglePiP()}
         >
-          <MorphIcon icon={PictureInPicture2} size={18} strokeWidth={1.8} />
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+            <path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z" />
+          </svg>
         </button>
 
+        <!-- Fullscreen (Material fullscreen / fullscreen_exit 4-corner brackets) -->
         <button
           type="button"
           class="icon-btn"
           aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
           onclick={() => void toggleFullscreen()}
         >
-          <MorphIcon
-            icon={isFullscreen ? Minimize : Maximize}
-            size={18}
-            strokeWidth={1.8}
-            spring="snappy"
-          />
+          {#if isFullscreen}
+            <svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor" aria-hidden="true">
+              <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+            </svg>
+          {:else}
+            <svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor" aria-hidden="true">
+              <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+            </svg>
+          {/if}
         </button>
+      </div>
+    </div>
+
+    <!-- Flush edge-to-edge timeline at very bottom -->
+    <div
+      bind:this={seekEl}
+      class="seek-track"
+      role="slider"
+      tabindex="0"
+      aria-label="Seek timeline"
+      aria-valuemin={0}
+      aria-valuemax={duration}
+      aria-valuenow={currentTime}
+      onpointerdown={handleSeekPointerDown}
+      onpointermove={(e) => seekFromPointer(e.clientX)}
+      onpointerup={handleSeekPointerUp}
+      onpointerleave={() => {
+        cachedSeekRect = null;
+        if (!draggingSeek) hoverTime = null;
+      }}
+    >
+      {#if hoverTime !== null}
+        {@const canPreviewFrame = previewMediaSpec.mode !== 'none' && !isPip}
+        <div
+          class="seek-tooltip"
+          in:fly={{ y: 4, duration: 160, easing: cubicOut }}
+          out:fade={{ duration: 120 }}
+          style:left={canPreviewFrame
+            ? `clamp(88px, ${hoverPct}%, calc(100% - 88px))`
+            : `clamp(34px, ${hoverPct}%, calc(100% - 34px))`}
+        >
+          {#if canPreviewFrame}
+            <div class="seek-preview-frame" class:is-ready={previewHasFrame}>
+              <canvas bind:this={previewCanvasEl} class="seek-preview-canvas" width="160" height="90"></canvas>
+            </div>
+          {/if}
+          <div class="seek-tooltip-meta">
+            {#if hoverSegmentLabel}
+              <span class="seek-segment-tag">{hoverSegmentLabel}</span>
+            {/if}
+            <span class="seek-time-text">{formatTime(hoverTime)}</span>
+          </div>
+        </div>
+      {/if}
+      <div class="seek-rail">
+        <div class="seek-buffered" style:width="{bufferedPct}%"></div>
+        {#if openingMarkerPct}
+          <div
+            class="seek-marker"
+            style:left="{openingMarkerPct.left}%"
+            style:width="{openingMarkerPct.width}%"
+          ></div>
+        {/if}
+        {#if endingMarkerPct}
+          <div
+            class="seek-marker"
+            style:left="{endingMarkerPct.left}%"
+            style:width="{endingMarkerPct.width}%"
+          ></div>
+        {/if}
+        <div class="seek-fill" style:width="{progressPct}%"></div>
       </div>
     </div>
   </div>
@@ -3089,12 +3088,12 @@
     width: 100%;
     height: 100%;
     aspect-ratio: 16 / 9;
-    background: #070707;
-    border-radius: var(--radius-card, 16px);
+    background: #000000;
+    border-radius: 0;
     overflow: hidden;
     outline: none;
     user-select: none;
-    font-family: 'Medeo Sans', 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
   }
 
   .hls-player.controls-hidden {
@@ -3127,8 +3126,8 @@
   }
 
   .hls-player.is-pip {
-    border-radius: 18px !important;
-    clip-path: inset(0 round 18px);
+    border-radius: 0 !important;
+    clip-path: none !important;
   }
 
   .hls-player.is-pip .top-bar {
@@ -3147,7 +3146,6 @@
   }
 
   .hls-player.is-pip .controls-dock,
-  .hls-player.is-pip .center-play,
   .hls-player.is-pip .skip-pill,
   .hls-player.is-pip .top-bar-right,
   .hls-player.is-pip .pip-top-btn {
@@ -3160,18 +3158,6 @@
 
   .hls-player.is-pip .player-subtitle {
     font-size: 11.5px;
-  }
-
-  .hls-player.is-pip .center-play {
-    transform: translate(-50%, -50%) scale(0.76);
-  }
-
-  .hls-player.is-pip .center-play:hover {
-    transform: translate(-50%, -50%) scale(0.84);
-  }
-
-  .hls-player.is-pip .center-play:active {
-    transform: translate(-50%, -50%) scale(0.7);
   }
 
   .hls-player.is-pip .controls-dock {
@@ -3254,15 +3240,21 @@
     left: 0;
     right: 0;
     z-index: 6;
-    padding: 20px 24px 36px;
-    background: linear-gradient(180deg, rgba(7, 7, 7, 0.82) 0%, rgba(7, 7, 7, 0) 100%);
+    padding: 15px 20px 32px calc(clamp(16px, 1.5vw, 28px) + 38px);
+    background: linear-gradient(180deg, rgba(4, 4, 4, 0.72) 0%, rgba(4, 4, 4, 0) 100%);
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 16px;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s var(--ease-out, ease);
+    transition:
+      opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding-left 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hls-player.is-fullscreen .top-bar {
+    padding-left: clamp(20px, 1.8vw, 32px);
   }
 
   .top-bar.visible {
@@ -3272,65 +3264,34 @@
   .title-stack {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    justify-content: center;
+    min-height: 32px;
+    gap: 2px;
     min-width: 0;
   }
 
   .player-title {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
-    font-size: 18px;
-    font-weight: 700;
-    color: #ffffff;
+    font-family: 'SF Pro', sans-serif;
+    font-size: clamp(16px, 1.25vw, 22px);
+    font-weight: 600;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.92);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .player-subtitle {
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(255, 255, 255, 0.62);
   }
 
-  .quality-badge {
-    flex-shrink: 0;
-    padding: 0;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.72);
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-  }
-
-  .center-overlay,
-  .center-play {
+  .center-overlay {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-  }
-
-  .center-play {
-    padding: 12px;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.94);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.72));
-    transition: transform 0.22s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color 0.18s ease, opacity 0.18s ease;
-  }
-
-  .center-play:hover {
-    transform: translate(-50%, -50%) scale(1.12);
-    color: #ffffff;
-  }
-
-  .center-play:active {
-    transform: translate(-50%, -50%) scale(0.92);
   }
 
   .loader-ring {
@@ -3379,46 +3340,51 @@
   }
 
   .error-btn {
-    height: 32px;
-    padding: 0 12px;
+    height: 36px;
+    padding: 0 16px;
     border: none;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    border-radius: 0;
+    background: rgba(47, 47, 47, 0.72);
+    color: rgba(217, 217, 217, 1);
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 500;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    transition: background-color 0.18s ease, transform 0.16s ease;
+    transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1), color 300ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .error-btn:hover {
-    background: rgba(255, 255, 255, 0.22);
-    transform: translateY(-1px);
+    background: rgba(68, 68, 68, 0.85);
+    color: #ffffff;
   }
 
   .error-btn-primary {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(230, 230, 230, 1);
+    color: #000000;
+  }
+
+  .error-btn-primary:hover {
+    background: rgba(206, 206, 206, 1);
+    color: #000000;
   }
 
   .skip-pill {
     position: absolute;
-    left: 24px;
-    bottom: 24px;
+    left: 20px;
+    bottom: 20px;
     z-index: 4;
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 999px;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 0;
     border: none;
     outline: none;
-    background: rgba(14, 14, 16, 0.54);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: rgba(16, 16, 16, 0.92);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
     color: rgba(255, 255, 255, 0.92);
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 500;
     display: inline-flex;
@@ -3426,24 +3392,22 @@
     gap: 7px;
     cursor: pointer;
     transition:
-      bottom 0.25s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-      background-color 0.2s ease,
-      color 0.2s ease,
-      transform 0.2s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+      bottom 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .skip-pill.raised {
-    bottom: 68px;
+    bottom: 72px;
   }
 
   .skip-pill :global(.skip-arrow) {
-    transition: transform 0.2s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .skip-pill:hover {
-    background: rgba(255, 255, 255, 0.18);
-    color: #ffffff;
-    transform: translateY(-1px);
+    background: rgba(230, 230, 230, 1);
+    color: #000000;
   }
 
   .skip-pill:hover :global(.skip-arrow) {
@@ -3455,14 +3419,14 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 20px 20px 10px;
-    background: linear-gradient(0deg, rgba(7, 7, 7, 0.88) 0%, rgba(7, 7, 7, 0) 100%);
+    padding: 28px 0 0;
+    background: linear-gradient(0deg, rgba(4, 4, 4, 0.88) 0%, rgba(4, 4, 4, 0.36) 56%, rgba(4, 4, 4, 0) 100%);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s var(--ease-out, ease);
+    transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .controls-dock.visible {
@@ -3475,7 +3439,7 @@
     width: 100%;
     height: 12px;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     cursor: pointer;
     touch-action: none;
   }
@@ -3483,90 +3447,74 @@
   .seek-rail {
     position: relative;
     width: 100%;
-    height: 3px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.18);
+    height: 6px;
+    border-radius: 0;
+    background: rgba(222, 222, 222, 0.2);
     overflow: hidden;
-    transition: height 0.15s ease;
+    transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .seek-track:hover .seek-rail {
-    height: 5px;
+    height: 8px;
   }
 
   .seek-buffered {
     position: absolute;
     inset: 0 auto 0 0;
-    background: rgba(255, 255, 255, 0.3);
+    background: rgba(100, 100, 100, 0.8);
   }
 
   .seek-marker {
     position: absolute;
     top: 0;
     bottom: 0;
-    background: rgba(255, 200, 110, 0.55);
+    z-index: 2;
+    background: rgba(255, 200, 110, 0.78);
     pointer-events: none;
   }
 
   .seek-fill {
     position: absolute;
     inset: 0 auto 0 0;
-    background: #ffffff;
-  }
-
-  .seek-thumb {
-    position: absolute;
-    top: 50%;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: #ffffff;
-    transform: translate(-50%, -50%) scale(0);
-    transition: transform 0.15s ease;
-    pointer-events: none;
-  }
-
-  .seek-track:hover .seek-thumb {
-    transform: translate(-50%, -50%) scale(1);
+    z-index: 1;
+    background: rgba(228, 228, 228, 0.88);
   }
 
   .seek-tooltip {
     position: absolute;
-    bottom: 20px;
+    bottom: 16px;
     transform: translateX(-50%);
     display: inline-flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0;
-    padding: 6px 10px;
-    border-radius: 8px;
-    background: rgba(14, 14, 17, 0.94);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58);
+    gap: 6px;
+    padding: 0;
+    border-radius: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
     color: #ffffff;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 12px;
+    font-family: 'SF Pro', sans-serif;
+    font-size: 13px;
     line-height: 1;
     pointer-events: none;
     white-space: nowrap;
     z-index: 6;
   }
 
-  .seek-tooltip.has-frame {
-    gap: 7px;
-    padding: 6px 6px 7px;
-    border-radius: 12px;
+  .seek-preview-frame {
+    display: none;
+    width: 168px;
+    aspect-ratio: 16 / 9;
+    border-radius: 0;
+    overflow: hidden;
+    background: transparent;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.78);
   }
 
-  .seek-preview-frame {
+  .seek-preview-frame.is-ready {
     display: block;
-    width: 164px;
-    aspect-ratio: 16 / 9;
-    border-radius: 8px;
-    overflow: hidden;
-    background: #101014;
   }
 
   .seek-preview-canvas {
@@ -3595,75 +3543,207 @@
     font-variant-numeric: tabular-nums;
     font-weight: 500;
     line-height: 1;
-    color: rgba(255, 255, 255, 0.94);
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.95);
   }
 
   .seek-segment-tag {
     padding: 0;
     background: transparent;
     color: #ffc86e;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.01em;
     line-height: 1;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
   }
 
   .controls-row {
     width: 100%;
-    display: flex;
+    padding: 0 clamp(14px, 1.3vw, 22px) 10px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
   }
 
-  .controls-left,
+  .controls-row.is-pip-row {
+    padding: 0 10px 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .controls-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+  }
+
+  .controls-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 0.9vw, 16px);
+    justify-self: center;
+  }
+
   .controls-right {
     display: flex;
     align-items: center;
     gap: 6px;
+    justify-self: end;
   }
 
-  .icon-btn {
-    width: 30px;
-    height: 30px;
+  .play-circle-btn {
+    width: 36px;
+    height: 36px;
     border: none;
-    border-radius: 9px;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.88);
+    border-radius: 50%;
+    background: rgba(221, 221, 221, 0.78);
+    color: #000000;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .play-circle-btn:hover {
+    background: #ffffff;
+  }
+
+  .icon-btn {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: rgba(221, 221, 221, 0.54);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 300ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .icon-btn:hover,
   .icon-btn.is-active {
-    background: rgba(255, 255, 255, 0.12);
+    background: transparent;
     color: #ffffff;
   }
 
   .volume-group {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
+  }
+
+  .volume-slider-reveal {
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    transition: max-width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+  }
+
+  .volume-group:hover .volume-slider-reveal,
+  .volume-group:focus-within .volume-slider-reveal {
+    max-width: 72px;
+    opacity: 1;
   }
 
   .volume-group :global(.volume-slider) {
-    width: 60px;
+    width: 64px;
     height: 24px;
-    margin-right: 4px;
+    margin-left: 4px;
   }
 
   .time-readout {
-    margin-left: 6px;
-    font-size: 13px;
+    font-family: 'SF Pro', sans-serif;
+    font-size: 14px;
+    font-weight: 400;
     color: #ffffff;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .time-sep {
-    color: rgba(255, 255, 255, 0.45);
+    margin-left: 8px;
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .speed-inline-wrap {
+    display: inline-flex;
+    align-items: center;
+    background: transparent;
+    transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .speed-inline-wrap.is-open {
+    background: rgba(15, 15, 15, 0.94);
+    border: none;
+  }
+
+  .speed-toggle-btn {
+    height: 30px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: rgba(221, 221, 221, 0.65);
+    font-family: 'SF Pro', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 280ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .speed-toggle-btn:hover,
+  .speed-toggle-btn.is-active {
+    color: #ffffff;
+  }
+
+  .speed-inline-strip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-width 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease;
+  }
+
+  .speed-inline-wrap.is-open .speed-inline-strip {
+    max-width: 280px;
+    opacity: 1;
+  }
+
+  .speed-chip {
+    height: 28px;
+    padding: 0 7px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.58);
+    font-family: 'SF Pro', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  .speed-chip:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  .speed-chip.is-selected {
+    background: rgba(230, 230, 230, 1);
+    color: #000000;
   }
 
   .dub-media-sink,
@@ -3686,13 +3766,12 @@
     z-index: 6;
     height: 32px;
     padding: 0 13px;
-    border-radius: 999px;
-    background: rgba(14, 14, 17, 0.78);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    border-radius: 0;
+    border: none;
+    background: rgba(15, 15, 15, 0.94);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
     color: #ffffff;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     font-weight: 600;
     display: inline-flex;
@@ -3700,16 +3779,6 @@
     gap: 6px;
     pointer-events: none;
     white-space: nowrap;
-  }
-
-  .appearance-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .icon-btn {
-    position: relative;
   }
 
   .chat-unread-dot {
@@ -3724,173 +3793,31 @@
     pointer-events: none;
   }
 
-  .appearance-popover {
-    position: absolute;
-    right: 0;
-    bottom: 36px;
-    width: 242px;
-    padding: 13px 14px;
-    border-radius: 15px;
-    background: var(--mila-popup-comboBg, rgba(10, 10, 10, 0.9));
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: none;
-    box-shadow: var(--mila-popup-shadow, 0 22px 52px rgba(0, 0, 0, 0.78));
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    transform-origin: bottom right;
-    z-index: 40;
-    color: var(--mila-text-primary, #ffffff);
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-  }
-
-  .ap-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .ap-title {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--mila-text-primary, #ffffff);
-    letter-spacing: -0.01em;
-    line-height: 1;
-  }
-
-  .ap-reset {
-    height: auto;
-    padding: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--mila-text-muted, rgba(255, 255, 255, 0.44));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-    cursor: pointer;
-    transition: color 0.15s ease;
-  }
-
-  .ap-reset:hover {
-    color: var(--mila-text-primary, #ffffff);
-  }
-
-  .ap-toggles {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .ap-toggle-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 28px;
-    padding: 3px 0;
-    cursor: pointer;
-  }
-
-  .ap-toggle-label {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--mila-popup-itemText, rgba(255, 255, 255, 0.78));
-    user-select: none;
-    transition: color 0.14s ease;
-  }
-
-  .ap-toggle-row:hover .ap-toggle-label {
-    color: var(--mila-text-primary, #ffffff);
-  }
-
-  .ap-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .ap-slider-group {
-    gap: 6px;
-    padding: 2px 0 0;
-  }
-
-  .ap-slider-group :global(.ap-brightness-slider) {
-    height: 18px;
-  }
-
-  .ap-slider-group :global(.ap-brightness-slider .marla-slider-rail) {
-    height: 6px;
-    background: var(--mila-app-surfaceGlass, rgba(255, 255, 255, 0.08));
-  }
-
-  .ap-slider-group :global(.ap-brightness-slider:hover:not(.is-disabled) .marla-slider-rail),
-  .ap-slider-group :global(.ap-brightness-slider:focus-visible:not(.is-disabled) .marla-slider-rail),
-  .ap-slider-group :global(.ap-brightness-slider.is-dragging .marla-slider-rail) {
-    height: 6px;
-    background: var(--mila-app-surfaceHover, rgba(255, 255, 255, 0.12));
-  }
-
-  .ap-slider-group :global(.ap-brightness-slider .marla-slider-fill) {
-    background: var(--mila-toggle-trackOn, var(--mila-accent-primary, #ffffff));
-  }
-
-  .ap-slider-group :global(.ap-brightness-slider .marla-slider-thumb) {
-    display: none;
-  }
-
-  .ap-label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .ap-label {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--mila-popup-itemText, rgba(255, 255, 255, 0.78));
-    user-select: none;
-  }
-
-  .ap-value {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--mila-text-secondary, rgba(255, 255, 255, 0.78));
-    font-variant-numeric: tabular-nums;
-    user-select: none;
-  }
-
   .mix-sync-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin: 4px 8px 2px;
-    padding: 4px 8px;
-    border-radius: 9px;
-    background: var(--mila-popup-itemBg, rgba(255, 255, 255, 0.06));
+    margin: 4px 0 0;
+    padding: 8px 14px;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.04);
   }
 
   .mix-sync-label {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
-    font-size: 10.5px;
-    font-weight: 700;
-    color: var(--mila-popup-comboSectionText, rgba(255, 255, 255, 0.2));
+    font-family: 'SF Pro', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.45);
     user-select: none;
   }
 
   .mix-sync-controls {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
   }
 
   .mix-sync-btn,
@@ -3899,29 +3826,31 @@
     padding: 0 7px;
     border: none;
     outline: none;
-    border-radius: 7px;
+    border-radius: 0;
     background: transparent;
-    color: var(--mila-popup-itemText, rgba(255, 255, 255, 0.78));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
-    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.78);
+    font-family: 'SF Pro', sans-serif;
+    font-size: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   .mix-sync-btn:hover,
   .mix-sync-val:hover {
-    background: var(--mila-popup-itemHover, rgba(255, 255, 255, 0.11));
-    color: var(--mila-text-primary, #ffffff);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
   }
 
   .ffmpeg-status {
     margin-top: 12px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: rgba(14, 14, 17, 0.88);
+    padding: 6px 12px;
+    border-radius: 0;
+    border: none;
+    background: rgba(15, 15, 15, 0.94);
     color: rgba(255, 255, 255, 0.88);
+    font-family: 'SF Pro', sans-serif;
     font-size: 12.5px;
     font-weight: 400;
   }

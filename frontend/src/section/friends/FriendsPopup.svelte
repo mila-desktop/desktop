@@ -657,7 +657,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-weight: 700;
     font-size: 15px;
     color: var(--mila-text-primary, #ffffff);
@@ -679,7 +679,7 @@
   }
 
   .self-display-name {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 16px;
     font-weight: 700;
     color: var(--mila-text-primary, #ffffff);
@@ -696,7 +696,7 @@
     padding: 0;
     border: none;
     background: transparent;
-    font-family: 'Medeo Sans Display', monospace;
+    font-family: 'SF Pro', monospace;
     font-size: 10px;
     letter-spacing: 0.02em;
     color: rgba(255, 255, 255, 0.16);
@@ -719,7 +719,7 @@
     border-radius: 6px;
     background: transparent;
     color: var(--mila-text-secondary, rgba(255, 255, 255, 0.62));
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     cursor: pointer;
     transition: background-color 0.18s ease, color 0.18s ease;
@@ -749,7 +749,7 @@
   }
 
   .handle-at {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     color: rgba(255, 255, 255, 0.45);
   }
@@ -760,7 +760,7 @@
     outline: none;
     background: transparent;
     color: var(--mila-text-primary, #ffffff);
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13px;
   }
 
@@ -782,7 +782,7 @@
   }
 
   .handle-err {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11.5px;
     color: #ff6b6b;
   }
@@ -841,7 +841,7 @@
     border-radius: 0;
     background: transparent;
     color: rgba(255, 255, 255, 0.36);
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 14px;
     font-weight: 400;
     letter-spacing: -0.015em;
@@ -885,7 +885,7 @@
   }
 
   .section-caption {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.42);
     margin-bottom: 8px;
@@ -894,7 +894,7 @@
   .empty-hint {
     padding: 34px 14px;
     text-align: center;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13.5px;
     color: rgba(255, 255, 255, 0.44);
   }
@@ -969,7 +969,7 @@
   }
 
   .user-name {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 13.5px;
     font-weight: 700;
     color: var(--mila-text-primary, #ffffff);
@@ -980,7 +980,7 @@
 
   .user-handle,
   .user-sub {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.44);
     white-space: nowrap;
@@ -989,7 +989,7 @@
   }
 
   .user-status-line {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11.5px;
     color: rgba(255, 255, 255, 0.36);
   }
@@ -999,7 +999,7 @@
   }
 
   .user-room-line {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11.5px;
     color: #6f8bff;
     white-space: nowrap;
@@ -1022,7 +1022,7 @@
     padding: 0 11px;
     border: none;
     border-radius: 8px;
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -1063,7 +1063,7 @@
   }
 
   .pill-tag.is-muted {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.42);
     padding: 0 6px;

@@ -6,8 +6,6 @@
   import ScrollArea from '../marlakit/scroll/ScrollArea.svelte';
   import PageHost from './PageHost.svelte';
   import PlayerDock from './PlayerDock.svelte';
-  import SearchPopup from '../section/search/SearchPopup.svelte';
-  import SettingsPopup from '../section/settings/SettingsPopup.svelte';
   import SetupScene from '../section/setup/SetupScene.svelte';
   import { bootState, initBootGate } from './boot.svelte';
   import { bindings, mountBindingsController } from './bindings.svelte';
@@ -127,8 +125,6 @@
 
   <!-- global popups (above everything) -->
   <PlayerDock />
-  <SearchPopup />
-  <SettingsPopup />
 
   {#if setupOpen}
     <SetupScene
@@ -170,25 +166,23 @@
     flex-direction: column;
     background-color: var(--mila-app-canvas, #0c0c0c);
     color: var(--mila-text-primary, #ffffff);
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-    transform: translateZ(0);
+    isolation: isolate;
     transition: background-color 360ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms ease;
   }
 
-  /* 15px rounded corners ONLY inside the native desktop app */
+  /* Sharp corners inside the native desktop app as requested */
   .viewport.is-app {
-    border-radius: 15px;
+    border-radius: 0;
   }
 
   .viewport.is-setup {
-    background-color: transparent;
+    background-color: var(--mila-app-canvas, #0c0c0c);
   }
 
   .viewport.is-os-pip {
     min-width: 0 !important;
     min-height: 0 !important;
-    border-radius: 15px !important;
+    border-radius: 0 !important;
   }
 
   .viewport.is-os-pip > .content-layer {
@@ -200,7 +194,6 @@
   :global(body.is-window-fullscreen) .viewport.is-app,
   .viewport.is-app.is-fullscreen {
     border-radius: 0 !important;
-    transform: none;
   }
 
   .content-layer {
@@ -211,6 +204,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    border-radius: inherit;
     background-color: var(--mila-app-canvas, #0c0c0c);
     color: var(--mila-text-primary, #ffffff);
     transition:
@@ -229,20 +223,20 @@
   }
 
   .content-layer > :global(.marlakit-scroll-area) > :global(.marlakit-scroll-track) {
-    top: 14px;
-    right: 7px;
-    bottom: 14px;
+    display: none !important;
   }
 
   .app-boot-screen {
     position: absolute;
     inset: 0;
     z-index: 9999;
+    border-radius: inherit;
     background: var(--mila-app-canvas, #0c0c0c);
     display: flex;
     align-items: center;
     justify-content: center;
     -webkit-app-region: drag;
+    --wails-draggable: drag;
   }
 
   .app-boot-spinner {

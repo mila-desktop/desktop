@@ -68,19 +68,17 @@
 <style>
   .marlakit-btn-second {
     position: relative;
-    height: 43px;
-    padding: 0 26px;
-    background: var(--mila-buttons-secondBg, rgba(255, 255, 255, 0.08));
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    color: var(--mila-buttons-secondText, #ffffff);
+    height: 44px;
+    padding: 0 24px;
+    background: rgba(47, 47, 47, 0.68);
+    color: rgba(217, 217, 217, 1);
     border: none;
     outline: none;
     box-shadow: none;
-    border-radius: 21px;
-    font-family: 'Medeo Sans', 'Medeo Sans Display', system-ui, sans-serif;
+    border-radius: 0;
+    font-family: 'SF Pro', sans-serif;
     font-size: 16px;
-    font-weight: 400;
+    font-weight: 500;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -90,22 +88,22 @@
     white-space: nowrap;
     line-height: 1;
     margin: 0;
-    transition: background-color 0.2s ease, color 0.2s ease, transform 0.1s ease, opacity 0.15s ease;
+    transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
   }
 
   .marlakit-btn-second.is-size-sm {
     height: 32px;
     padding: 0 13px;
-    border-radius: 9px;
-    font-size: 12.5px;
+    border-radius: 0;
+    font-size: 13px;
     font-weight: 500;
   }
 
   .marlakit-btn-second.is-size-icon {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border-radius: 8px;
+    border-radius: 0;
     font-size: 13px;
   }
 
@@ -114,7 +112,8 @@
   }
 
   .marlakit-btn-second:hover:not(:disabled) {
-    background: var(--mila-buttons-secondBgHover, rgba(255, 255, 255, 0.14));
+    background: rgba(68, 68, 68, 0.82);
+    color: #ffffff;
   }
 
   .marlakit-btn-second:active:not(:disabled) {

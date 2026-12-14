@@ -196,7 +196,7 @@
   }
 
   .wt-invite-kicker {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11px;
     font-weight: 500;
     color: rgba(255, 255, 255, 0.52);
@@ -207,7 +207,7 @@
 
   .wt-invite-room {
     margin: 0;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 15px;
     font-weight: 800;
     letter-spacing: -0.02em;
@@ -244,7 +244,7 @@
   }
 
   .wt-invite-anime {
-    font-family: 'Medeo Sans Display', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 12.5px;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.84);
@@ -255,7 +255,7 @@
 
   .wt-invite-ep {
     flex-shrink: 0;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 10.5px;
     font-weight: 700;
     color: rgba(255, 255, 255, 0.46);
@@ -291,7 +291,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 10px;
     font-weight: 700;
     color: #ffffff;
@@ -314,7 +314,7 @@
   }
 
   .wt-invite-count {
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11px;
     font-weight: 700;
     color: rgba(255, 255, 255, 0.44);
@@ -331,7 +331,7 @@
     padding: 0 11px;
     border-radius: 999px;
     border: none;
-    font-family: 'RF Dewi Extended', system-ui, sans-serif;
+    font-family: 'SF Pro', sans-serif;
     font-size: 11.5px;
     font-weight: 700;
     display: inline-flex;

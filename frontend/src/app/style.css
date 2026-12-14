@@ -1,81 +1,66 @@
 /* custom typography */
 @font-face {
-  font-family: 'RF Dewi Extended';
-  src: url('../assets/fonts/rf-dewi-extended-bold.ttf') format('truetype');
+  font-family: 'SF Pro';
+  src: url('../assets/fonts/SFPro-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SF Pro';
+  src: url('../assets/fonts/SFPro-Medium.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SF Pro';
+  src: url('../assets/fonts/SFPro-Semibold.otf') format('opentype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SF Pro';
+  src: url('../assets/fonts/SFPro-Bold.otf') format('opentype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
-@font-face {
-  font-family: 'PP Monument Extended';
-  src: url('../assets/fonts/monument-extended.ttf') format('truetype');
-  font-weight: 900;
-  font-style: normal;
-  font-display: swap;
+:root {
+  --header-height: 48px;
+  --page-pad-x: 16px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@font-face {
-  font-family: 'PP Monument Extended';
-  src: url('../assets/fonts/monument-extended-3.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'PP Monument Extended';
-  src: url('../assets/fonts/monument-extended-2.ttf') format('truetype');
-  font-weight: 300;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Medeo Sans Display';
-  src: url('../assets/fonts/MedeoSansDisplay-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Medeo Sans';
-  src: url('../assets/fonts/MedeoSans-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* reset and transparent base for rounded window corners */
+/* reset and base font rendering */
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-/* modern minimalist scrollbar */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* hide all native scrollbars across app */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--mila-app-scrollbarThumb, rgba(255, 255, 255, 0.2));
-  border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--mila-app-scrollbarThumbHover, rgba(255, 255, 255, 0.4));
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--mila-app-scrollbarThumb, rgba(255, 255, 255, 0.2)) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 html,
@@ -86,16 +71,20 @@ body,
   min-width: 858px;
   min-height: 651px;
   overflow: hidden;
-  background: transparent !important;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background: #040404 !important;
+  font-family: 'SF Pro', sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   user-select: none;
 }
 
-[data-reduced-motion] *,
-[data-reduced-motion] *::before,
-[data-reduced-motion] *::after {
-  transition-duration: 0.001ms !important;
-  animation-duration: 0.001ms !important;
+html:has(body.is-os-pip),
+body.is-os-pip,
+body.is-os-pip #mila {
+  min-width: 0 !important;
+  min-height: 0 !important;
 }
 
 [data-no-ambient] .layer-blur,

@@ -10,12 +10,11 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-windows:
+    name: Build Windows (amd64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -53,8 +52,9 @@ jobs:
 
       - name: sync wails productVersion with release tag
         run: |
-          $raw = "${{ github.ref_name }}" -replace '^v', ''
-          $parts = $raw.Split('.')
+          $raw = "${{ github.ref_name }}" -replace '^v', '' -replace '-.*$', ''
+          $parts = $raw.Split('.') | Where-Object { $_ -match '^\d+$' }
+          if ($parts.Count -eq 0) { $parts = @('1', '0', '0', '0') }
           while ($parts.Count -lt 4) { $parts += '0' }
           $ver4 = ($parts[0..3] -join '.')
           $wailsJson = Get-Content wails.json -Raw | ConvertFrom-Json
@@ -116,64 +116,155 @@ jobs:
           $exe = Get-ChildItem -Path build/bin -Filter "*.exe" | Where-Object { $_.Name -notmatch "installer" } | Select-Object -First 1
           Compress-Archive -Path $exe.FullName -DestinationPath "build/bin/Mila-windows-amd64-${{ github.ref_name }}.zip"
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: |
+            build/bin/Mila-amd64-installer.exe
+            build/bin/Mila-windows-amd64-${{ github.ref_name }}.zip
+            build/bin/Mila.exe
+
+  build-linux:
+    name: Build Linux (amd64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: install linux webkit deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+
+      - name: install frontend deps
+        run: npm --prefix frontend ci
+
+      - name: lint, check and build frontend
+        run: |
+          npm --prefix frontend run check
+          npm --prefix frontend run build
+
+      - name: vet and test go backend
+        run: |
+          go vet -tags desktop,production,webkit2_41 ./...
+          go test -count=1 ./internal/...
+
+      - name: build linux binary and bundle
+        env:
+          GOAMD64: v2
+        run: |
+          mkdir -p build/bin dist-linux-pkg
+          go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w -X mila/internal/version.Version=${{ github.ref_name }}" -o build/bin/Mila-linux-amd64 .
+          cp build/bin/Mila-linux-amd64 dist-linux-pkg/Mila
+          chmod +x dist-linux-pkg/Mila
+          cp build/linux/install.sh dist-linux-pkg/install.sh
+          chmod +x dist-linux-pkg/install.sh
+          cp build/linux/mila.desktop dist-linux-pkg/mila.desktop
+          cp build/appicon.png dist-linux-pkg/appicon.png
+          tar -czf "build/bin/Mila-linux-amd64-${{ github.ref_name }}.tar.gz" -C dist-linux-pkg .
+          cp build/linux/install.sh build/bin/install-linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-dist
+          path: |
+            build/bin/Mila-linux-amd64
+            build/bin/Mila-linux-amd64-${{ github.ref_name }}.tar.gz
+            build/bin/install-linux.sh
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
       - name: generate checksums
         run: |
-          $files = Get-ChildItem -Path build/bin -File | Where-Object { $_.Extension -in '.exe', '.zip' }
-          $lines = foreach ($file in $files) {
-            $hash = (Get-FileHash -Algorithm SHA256 -Path $file.FullName).Hash.ToLower()
-            "$hash  $($file.Name)"
-          }
-          $lines | Set-Content -Path build/bin/SHA256SUMS.txt -Encoding ascii
-          Get-Content build/bin/SHA256SUMS.txt
+          cd release-artifacts
+          sha256sum Mila-amd64-installer.exe "Mila-windows-amd64-${{ github.ref_name }}.zip" Mila.exe Mila-linux-amd64 "Mila-linux-amd64-${{ github.ref_name }}.tar.gz" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $repoUrl = "https://github.com/mila-desktop/desktop"
-          $dlBase = "$repoUrl/releases/download/$tag"
-          $files = Get-ChildItem -Path build/bin -File | Select-Object -ExpandProperty FullName
-          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          TAG="${{ github.ref_name }}"
+          REPO_URL="https://github.com/mila-desktop/desktop"
+          DL_BASE="$REPO_URL/releases/download/$TAG"
+          PREV_TAG=$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
 
-          $tagNotes = (git tag -l --format='%(contents)' $tag) -join "`n"
-          if (-not [string]::IsNullOrWhiteSpace($tagNotes) -and $tagNotes -match '(?m)^-\s') {
-            $changes = $tagNotes.Trim()
-          } else {
-            $rawCommits = if ($prevTag) { git log "$prevTag..$tag" --no-merges --pretty=format:"%s" } else { git log -n 8 --no-merges --pretty=format:"%s" }
-            $cleaned = foreach ($c in $rawCommits) {
-              $line = ($c -replace '^[a-z]+(\([^)]+\))?:\s*', '' -replace '\s*\(v\d+\.\d+[^)]*\)\s*$', '').Trim()
-              if ($line.Length -gt 0) {
-                "- " + $line.Substring(0,1).ToUpper() + $line.Substring(1)
-              }
-            }
-            $changes = ($cleaned -join "`n").Trim()
-          }
+          TAG_NOTES=$(git tag -l --format='%(contents)' "$TAG" || true)
+          if echo "$TAG_NOTES" | grep -qE '^- '; then
+            CHANGES="$TAG_NOTES"
+          else
+            if [ -n "$PREV_TAG" ]; then
+              RAW_COMMITS=$(git log "${PREV_TAG}..${TAG}" --no-merges --pretty=format:"%s" || true)
+            else
+              RAW_COMMITS=$(git log -n 8 --no-merges --pretty=format:"%s" || true)
+            fi
+            CHANGES=$(echo "$RAW_COMMITS" | sed -E 's/^[a-z]+(\([^)]+\))?:\s*//; s/\s*\(v[0-9]+\.[0-9]+[^)]*\)\s*$//' | awk 'NF {print "- " toupper(substr($0,1,1)) substr($0,2)}')
+          fi
+          if [ -z "$CHANGES" ]; then
+            CHANGES="- Maintenance & UI release"
+          fi
 
-          $header = @(
-            "<p>"
-            "  <a href=`"$dlBase/Mila-amd64-installer.exe`"><strong>Installer (.exe)</strong></a>"
-            "  &nbsp;&nbsp;·&nbsp;&nbsp;"
-            "  <a href=`"$dlBase/Mila-windows-amd64-$tag.zip`">Portable (.zip)</a>"
-            "  &nbsp;&nbsp;·&nbsp;&nbsp;"
-            "  <a href=`"$dlBase/Mila.exe`">Standalone Binary</a>"
-            "  &nbsp;&nbsp;·&nbsp;&nbsp;"
-            "  <a href=`"$dlBase/SHA256SUMS.txt`">SHA256</a>"
-            "</p>"
-            ""
-            "### Changes"
-            ""
-            $changes
-          )
-          if ($prevTag) {
-            $header += ""
-            $header += "<sub><a href=`"$repoUrl/compare/$prevTag...$tag`">Compare $prevTag → $tag</a></sub>"
-          }
+          PRE_FLAG=""
+          case "$TAG" in
+            *-*) PRE_FLAG="--prerelease" ;;
+          esac
 
-          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
-          ($header -join "`n") | Set-Content -Path $notesFile -Encoding UTF8
-          gh release create $tag $files --notes-file $notesFile --title "Mila $tag" 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release edit $tag --notes-file $notesFile --title "Mila $tag" 2>$null
-            gh release upload $tag $files --clobber
-          }
+          {
+            echo "<p>"
+            echo "  <strong>Windows:</strong>"
+            echo "  <a href=\"$DL_BASE/Mila-amd64-installer.exe\"><strong>Installer (.exe)</strong></a>"
+            echo "  &nbsp;·&nbsp;"
+            echo "  <a href=\"$DL_BASE/Mila-windows-amd64-$TAG.zip\">Portable (.zip)</a>"
+            echo "  &nbsp;·&nbsp;"
+            echo "  <a href=\"$DL_BASE/Mila.exe\">Standalone (.exe)</a>"
+            echo "  <br/>"
+            echo "  <strong>Linux:</strong>"
+            echo "  <a href=\"$DL_BASE/Mila-linux-amd64-$TAG.tar.gz\"><strong>Bundle + Installer (.tar.gz)</strong></a>"
+            echo "  &nbsp;·&nbsp;"
+            echo "  <a href=\"$DL_BASE/Mila-linux-amd64\">Standalone Binary</a>"
+            echo "  &nbsp;·&nbsp;"
+            echo "  <a href=\"$DL_BASE/SHA256SUMS.txt\">SHA256</a>"
+            echo "</p>"
+            echo ""
+            echo "### Linux Quick Install (\`~/.local/bin\`)"
+            echo ""
+            echo "\`\`\`sh"
+            echo "curl -fsSL $DL_BASE/install-linux.sh | sh"
+            echo "\`\`\`"
+            echo ""
+            echo "### Changes"
+            echo ""
+            echo "$CHANGES"
+            if [ -n "$PREV_TAG" ]; then
+              echo ""
+              echo "<sub><a href=\"$REPO_URL/compare/$PREV_TAG...$TAG\">Compare $PREV_TAG → $TAG</a></sub>"
+            fi
+          } > /tmp/release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file /tmp/release-notes.md --title "Mila $TAG" $PRE_FLAG
+            gh release upload "$TAG" release-artifacts/* --clobber
+          else
+            gh release create "$TAG" release-artifacts/* --notes-file /tmp/release-notes.md --title "Mila $TAG" $PRE_FLAG
+          fi

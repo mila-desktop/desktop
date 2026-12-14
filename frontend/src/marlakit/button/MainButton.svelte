@@ -65,15 +65,15 @@
 <style>
   .marlakit-btn-main {
     position: relative;
-    height: 43px;
-    padding: 0 26px;
-    background: var(--mila-buttons-mainBg, rgba(255, 255, 255, 0.96));
-    color: var(--mila-buttons-mainText, #111111);
+    height: 44px;
+    padding: 0 24px;
+    background: rgba(230, 230, 230, 1);
+    color: #000000;
     border: none;
     outline: none;
     box-shadow: none;
-    border-radius: 21px;
-    font-family: 'Medeo Sans', 'Medeo Sans Display', system-ui, sans-serif;
+    border-radius: 0;
+    font-family: 'SF Pro', sans-serif;
     font-size: 16px;
     font-weight: 500;
     cursor: pointer;
@@ -85,22 +85,22 @@
     white-space: nowrap;
     line-height: 1;
     margin: 0;
-    transition: background-color 0.2s ease, color 0.2s ease, transform 0.1s ease, opacity 0.15s ease;
+    transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
   }
 
   .marlakit-btn-main.is-size-sm {
     height: 32px;
     padding: 0 14px;
-    border-radius: 10px;
+    border-radius: 0;
     font-size: 13px;
   }
 
   .marlakit-btn-main:hover:not(:disabled) {
-    background: var(--mila-buttons-mainBgHover, rgba(255, 255, 255, 0.95));
+    background: rgba(206, 206, 206, 1);
   }
 
   .marlakit-btn-main:active:not(:disabled) {
-    transform: scale(0.98);
+    background: rgba(190, 190, 190, 1);
   }
 
   .marlakit-btn-main:disabled {
