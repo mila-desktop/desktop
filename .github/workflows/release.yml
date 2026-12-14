@@ -245,11 +245,11 @@ jobs:
           DL_BASE="$REPO_URL/releases/download/$TAG"
           PREV_TAG=$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
 
-          DEB_FILE=$(cd release-artifacts && ls *.deb | head -n 1 || true)
-          RPM_FILE=$(cd release-artifacts && ls *.rpm | head -n 1 || true)
-          ARCH_FILE=$(cd release-artifacts && ls *.pkg.tar.zst | head -n 1 || true)
-          APPIMAGE_FILE=$(cd release-artifacts && ls *.AppImage | head -n 1 || true)
-          TAR_FILE=$(cd release-artifacts && ls Mila-linux-amd64-*.tar.gz | head -n 1 || true)
+          DEB_FILE=$(cd release-artifacts && ls *.deb | head -n 1 | tr '~' '.' || true)
+          RPM_FILE=$(cd release-artifacts && ls *.rpm | head -n 1 | tr '~' '.' || true)
+          ARCH_FILE=$(cd release-artifacts && ls *.pkg.tar.zst | head -n 1 | tr '~' '.' || true)
+          APPIMAGE_FILE=$(cd release-artifacts && ls *.AppImage | head -n 1 | tr '~' '.' || true)
+          TAR_FILE=$(cd release-artifacts && ls Mila-linux-amd64-*.tar.gz | head -n 1 | tr '~' '.' || true)
 
           TAG_NOTES=$(git tag -l --format='%(contents)' "$TAG" || true)
           if echo "$TAG_NOTES" | grep -qE '^- '; then
