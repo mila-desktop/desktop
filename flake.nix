@@ -38,7 +38,7 @@
                 !(base == "node_modules" || base == "dist" || base == "bin" || base == ".git");
             };
 
-            vendorHash = pkgs.lib.fakeHash;
+            vendorHash = "sha256-038mWQY1Afa/5K/cYc3m/hl1eHfQWAnLQ1oECyTyMqU=";
             subPackages = [ "." ];
             tags = [ "desktop" "production" "webkit2_41" ];
             ldflags = [
