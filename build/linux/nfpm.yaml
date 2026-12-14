@@ -1,0 +1,40 @@
+name: "mila"
+arch: "amd64"
+platform: "linux"
+version: "${MILA_VERSION}"
+section: "video"
+priority: "optional"
+maintainer: "Mila Desktop <contact@mila.app>"
+description: "Minimalist desktop anime streaming client"
+homepage: "https://github.com/mila-desktop/desktop"
+
+contents:
+  - src: ./build/bin/Mila-linux-amd64
+    dst: /usr/bin/Mila
+    file_info:
+      mode: 0755
+  - src: /usr/bin/Mila
+    dst: /usr/bin/mila
+    type: symlink
+  - src: ./build/linux/mila.desktop
+    dst: /usr/share/applications/mila.desktop
+    file_info:
+      mode: 0644
+  - src: ./build/appicon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/mila.png
+    file_info:
+      mode: 0644
+
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0t64 | libgtk-3-0
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      - libgtk-3.so.0()(64bit)
+      - libwebkit2gtk-4.1.so.0()(64bit)
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1

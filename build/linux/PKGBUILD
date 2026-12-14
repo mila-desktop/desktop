@@ -1,0 +1,35 @@
+pkgname=mila-desktop
+pkgver=1.0.0alpha1
+pkgrel=1
+pkgdesc="Minimalist desktop anime streaming client"
+arch=('x86_64')
+url="https://github.com/mila-desktop/desktop"
+license=('MIT')
+depends=('gtk3' 'webkit2gtk-4.1')
+makedepends=('go' 'nodejs' 'npm' 'pkgconf')
+provides=('mila')
+conflicts=('mila')
+source=("$pkgname::git+https://github.com/mila-desktop/desktop.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/$pkgname"
+  git describe --tags --always | sed 's/^v//; s/-/./g'
+}
+
+build() {
+  cd "$srcdir/$pkgname"
+  npm --prefix frontend ci
+  npm --prefix frontend run build
+  export CGO_ENABLED=1
+  export GOAMD64=v2
+  go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w -X mila/internal/version.Version=v$pkgver" -o Mila .
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 Mila "$pkgdir/usr/bin/Mila"
+  ln -s Mila "$pkgdir/usr/bin/mila"
+  install -Dm644 build/linux/mila.desktop "$pkgdir/usr/share/applications/mila.desktop"
+  install -Dm644 build/appicon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/mila.png"
+}

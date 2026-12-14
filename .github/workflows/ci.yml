@@ -72,3 +72,14 @@ jobs:
           go vet -tags desktop,production,webkit2_41 ./...
           go test -count=1 ./internal/...
           go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w" -o build/bin/Mila .
+
+  test-nix:
+    name: Nix flake build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v14
+
+      - name: build nix package
+        run: nix build .#mila --no-link

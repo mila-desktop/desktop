@@ -125,7 +125,7 @@ jobs:
             build/bin/Mila.exe
 
   build-linux:
-    name: Build Linux (amd64)
+    name: Build Linux (deb, rpm, arch, AppImage, bin)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +145,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
 
+      - name: install nfpm
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.2
+
       - name: install frontend deps
         run: npm --prefix frontend ci
 
@@ -158,28 +161,60 @@ jobs:
           go vet -tags desktop,production,webkit2_41 ./...
           go test -count=1 ./internal/...
 
-      - name: build linux binary and bundle
+      - name: build linux binary & distro packages
         env:
           GOAMD64: v2
         run: |
-          mkdir -p build/bin dist-linux-pkg
-          go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w -X mila/internal/version.Version=${{ github.ref_name }}" -o build/bin/Mila-linux-amd64 .
-          cp build/bin/Mila-linux-amd64 dist-linux-pkg/Mila
-          chmod +x dist-linux-pkg/Mila
-          cp build/linux/install.sh dist-linux-pkg/install.sh
-          chmod +x dist-linux-pkg/install.sh
-          cp build/linux/mila.desktop dist-linux-pkg/mila.desktop
-          cp build/appicon.png dist-linux-pkg/appicon.png
-          tar -czf "build/bin/Mila-linux-amd64-${{ github.ref_name }}.tar.gz" -C dist-linux-pkg .
-          cp build/linux/install.sh build/bin/install-linux.sh
+          TAG="${{ github.ref_name }}"
+          export MILA_VERSION="$TAG"
+          mkdir -p build/bin
+
+          go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w -X mila/internal/version.Version=$TAG" -o build/bin/Mila-linux-amd64 .
+
+          # Native distro packages: .deb (Debian/Ubuntu), .rpm (Fedora/openSUSE/RHEL), .pkg.tar.zst (Arch)
+          nfpm package --config build/linux/nfpm.yaml --packager deb --target build/bin/
+          nfpm package --config build/linux/nfpm.yaml --packager rpm --target build/bin/
+          nfpm package --config build/linux/nfpm.yaml --packager archlinux --target build/bin/
+
+          # Universal AppImage (runs across all Linux distributions)
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/512x512/apps
+          cp build/bin/Mila-linux-amd64 AppDir/usr/bin/Mila
+          chmod 755 AppDir/usr/bin/Mila
+          ln -sf Mila AppDir/usr/bin/mila
+          cp build/linux/mila.desktop AppDir/Mila.desktop
+          cp build/linux/mila.desktop AppDir/usr/share/applications/mila.desktop
+          cp build/appicon.png AppDir/mila.png
+          cp build/appicon.png AppDir/usr/share/icons/hicolor/512x512/apps/mila.png
+          cat > AppDir/AppRun <<'EOF'
+          #!/usr/bin/env sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export PATH="$HERE/usr/bin:$PATH"
+          exec "$HERE/usr/bin/Mila" "$@"
+          EOF
+          chmod 755 AppDir/AppRun
+          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run AppDir "build/bin/Mila-linux-amd64-$TAG.AppImage"
+
+          # Portable tarball
+          mkdir -p dist-tar/mila
+          cp build/bin/Mila-linux-amd64 dist-tar/mila/Mila
+          cp build/linux/mila.desktop dist-tar/mila/mila.desktop
+          cp build/appicon.png dist-tar/mila/mila.png
+          tar -czf "build/bin/Mila-linux-amd64-$TAG.tar.gz" -C dist-tar mila
+
+          ls -lh build/bin/
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux-dist
           path: |
             build/bin/Mila-linux-amd64
-            build/bin/Mila-linux-amd64-${{ github.ref_name }}.tar.gz
-            build/bin/install-linux.sh
+            build/bin/Mila-linux-amd64-*.AppImage
+            build/bin/Mila-linux-amd64-*.tar.gz
+            build/bin/*.deb
+            build/bin/*.rpm
+            build/bin/*.pkg.tar.zst
 
   publish:
     name: Publish GitHub Release
@@ -198,7 +233,7 @@ jobs:
       - name: generate checksums
         run: |
           cd release-artifacts
-          sha256sum Mila-amd64-installer.exe "Mila-windows-amd64-${{ github.ref_name }}.zip" Mila.exe Mila-linux-amd64 "Mila-linux-amd64-${{ github.ref_name }}.tar.gz" > SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: publish release
@@ -209,6 +244,12 @@ jobs:
           REPO_URL="https://github.com/mila-desktop/desktop"
           DL_BASE="$REPO_URL/releases/download/$TAG"
           PREV_TAG=$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
+
+          DEB_FILE=$(cd release-artifacts && ls *.deb | head -n 1 || true)
+          RPM_FILE=$(cd release-artifacts && ls *.rpm | head -n 1 || true)
+          ARCH_FILE=$(cd release-artifacts && ls *.pkg.tar.zst | head -n 1 || true)
+          APPIMAGE_FILE=$(cd release-artifacts && ls *.AppImage | head -n 1 || true)
+          TAR_FILE=$(cd release-artifacts && ls Mila-linux-amd64-*.tar.gz | head -n 1 || true)
 
           TAG_NOTES=$(git tag -l --format='%(contents)' "$TAG" || true)
           if echo "$TAG_NOTES" | grep -qE '^- '; then
@@ -222,7 +263,7 @@ jobs:
             CHANGES=$(echo "$RAW_COMMITS" | sed -E 's/^[a-z]+(\([^)]+\))?:\s*//; s/\s*\(v[0-9]+\.[0-9]+[^)]*\)\s*$//' | awk 'NF {print "- " toupper(substr($0,1,1)) substr($0,2)}')
           fi
           if [ -z "$CHANGES" ]; then
-            CHANGES="- Maintenance & UI release"
+            CHANGES="- Multi-platform release"
           fi
 
           PRE_FLAG=""
@@ -240,17 +281,20 @@ jobs:
             echo "  <a href=\"$DL_BASE/Mila.exe\">Standalone (.exe)</a>"
             echo "  <br/>"
             echo "  <strong>Linux:</strong>"
-            echo "  <a href=\"$DL_BASE/Mila-linux-amd64-$TAG.tar.gz\"><strong>Bundle + Installer (.tar.gz)</strong></a>"
-            echo "  &nbsp;·&nbsp;"
-            echo "  <a href=\"$DL_BASE/Mila-linux-amd64\">Standalone Binary</a>"
+            [ -n "$DEB_FILE" ] && echo "  <a href=\"$DL_BASE/$DEB_FILE\"><strong>Debian / Ubuntu (.deb)</strong></a> &nbsp;·&nbsp;"
+            [ -n "$RPM_FILE" ] && echo "  <a href=\"$DL_BASE/$RPM_FILE\">Fedora / RPM (.rpm)</a> &nbsp;·&nbsp;"
+            [ -n "$ARCH_FILE" ] && echo "  <a href=\"$DL_BASE/$ARCH_FILE\">Arch (.pkg.tar.zst)</a> &nbsp;·&nbsp;"
+            [ -n "$APPIMAGE_FILE" ] && echo "  <a href=\"$DL_BASE/$APPIMAGE_FILE\">AppImage (All Distros)</a> &nbsp;·&nbsp;"
+            [ -n "$TAR_FILE" ] && echo "  <a href=\"$DL_BASE/$TAR_FILE\">Tarball (.tar.gz)</a> &nbsp;·&nbsp;"
+            echo "  <a href=\"$DL_BASE/Mila-linux-amd64\">Binary</a>"
             echo "  &nbsp;·&nbsp;"
             echo "  <a href=\"$DL_BASE/SHA256SUMS.txt\">SHA256</a>"
             echo "</p>"
             echo ""
-            echo "### Linux Quick Install (\`~/.local/bin\`)"
+            echo "### NixOS / Nix Flakes"
             echo ""
             echo "\`\`\`sh"
-            echo "curl -fsSL $DL_BASE/install-linux.sh | sh"
+            echo "nix run github:mila-desktop/desktop"
             echo "\`\`\`"
             echo ""
             echo "### Changes"
