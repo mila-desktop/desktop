@@ -49,11 +49,12 @@ seg-0001.ts
 seg-0002.ts`;
     expect(parseM3U8NextTarget(variant, 'https://cdn.example.com/ep2/1080/index.m3u8')).toEqual({
       kind: 'segment',
-      url: 'https://cdn.example.com/ep2/1080/seg-0001.ts'
+      url: 'https://cdn.example.com/ep2/1080/seg-0001.ts',
+      extraSegmentUrl: 'https://cdn.example.com/ep2/1080/seg-0002.ts'
     });
   });
 
-  it('does not prefetch below 80% and triggers at most once at >= 80%', async () => {
+  it('does not prefetch below 65% and triggers at most once at >= 65%', async () => {
     const calls: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -78,7 +79,7 @@ seg-0002.ts`;
       prefetcher.maybePrefetch({
         release: rel,
         episodeIndex: 0,
-        currentTime: 799,
+        currentTime: 649,
         duration: 1000,
         malId: 52299
       })
@@ -89,7 +90,7 @@ seg-0002.ts`;
       prefetcher.maybePrefetch({
         release: rel,
         episodeIndex: 0,
-        currentTime: 800,
+        currentTime: 650,
         duration: 1000,
         malId: 52299
       })
