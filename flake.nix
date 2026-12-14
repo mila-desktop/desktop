@@ -19,7 +19,7 @@
             pname = "mila-frontend";
             version = "1.0.0-alpha.1";
             src = ./frontend;
-            npmDepsHash = pkgs.lib.fakeHash;
+            npmDepsHash = "sha256-lKwHjiyeLomTcvbSRAcDJIeX0SYa3X1gmh7VDghe6RY=";
             installPhase = ''
               runHook preInstall
               mkdir -p $out
