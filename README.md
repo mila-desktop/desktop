@@ -6,7 +6,7 @@
     <img alt="Mila" src=".github/assets/logo-light.png" width="152" />
   </picture>
   <br /><br />
-  <p>Native desktop anime client for Windows.</p>
+  <p>Native desktop anime client for Linux and Windows.</p>
   <p>
     <a href="https://github.com/mila-desktop/desktop/releases/latest">Download</a>
     &nbsp;·&nbsp;
@@ -15,20 +15,32 @@
     <a href="https://github.com/mila-desktop/desktop/issues">Issues</a>
   </p>
   <br />
-  <img src="images/showcase-stage.png" alt="Mila — Home, Anime Page & Watch Together" width="100%" />
-  <img src="images/showcase-deck.png" alt="Mila — Library, Search & Player" width="100%" />
+  <img src="images/showcase-stage.png" alt="Mila — Home, Anime Page & Only on Mila" width="100%" />
+  <img src="images/showcase-deck.png" alt="Mila — My List, Player & Search" width="100%" />
 </div>
 
 <br />
 
-**Mila** pairs a native **Go** runtime ([Wails v2](https://wails.io/) + WebView2) with a custom **Svelte 5** interface (`marlakit`).
+**Mila** pairs a native **Go** runtime ([Wails v2](https://wails.io/)) with a custom **Svelte 5** interface (`marlakit`) in a Netflix-style dark design.
 
 - **Streaming & Torrents** — Multi-source HLS/MP4 playback, local Go stream proxy (`/ext/stream`), dual-audio voiceover mixing, OP/ED skip markers, Picture-in-Picture, and built-in torrent streaming (`anacrolix/torrent`).
+- **4K Upscaling** — Real-time WebGL2 [Anime4K](https://github.com/bloc97/Anime4K) CNN upscaler, toggled right from the player.
 - **Watch Together** — Synchronized rooms with host/everyone playback control, friend presence, invites, and split-screen theater chat.
-- **Library & Personalization** — Google cloud sync for likes, watch later, and episode progress, localization (`en`, `ru`, `uk`, `zh`), and JSON theme presets (`Dark`, `Light`, `Accent`).
+- **Library** — Continue Watching with progress, expandable Likes / Saved / History, and fast full-screen search.
+- **Discord Rich Presence** — Shows the anime, episode art and timeline, with *Download Mila* and *Watch on Mila* buttons.
+- **Localization** — `en`, `ru`, `uk`, `zh`. Anime titles, genres, descriptions and episodes follow the active language, with cached automatic translation as a fallback.
+
+## Platforms
+
+| Platform | Package |
+| --- | --- |
+| Windows | `Mila-windows-amd64.exe` |
+| Linux | `.deb`, Nix, generic tarball |
+
+## Build
 
 ```sh
 npm --prefix frontend install
 wails dev      # live development
-wails build    # -> build/bin/mila.exe
+wails build    # -> build/bin/
 ```
