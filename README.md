@@ -1,5 +1,11 @@
 <div align="center">
-  <h1>Mila</h1>
+  <br />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/logo-light.png" />
+    <img alt="Mila" src=".github/assets/logo-light.png" width="152" />
+  </picture>
+  <br /><br />
 
   <p><b>Modern desktop anime streaming client with torrent playback and real-time 4K upscaling.</b></p>
 
