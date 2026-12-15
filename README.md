@@ -1,13 +1,7 @@
 <div align="center">
-  <br />
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/logo-light.png" />
-    <img alt="Mila" src=".github/assets/logo-light.png" width="152" />
-  </picture>
-  <br /><br />
+  <h1>Mila</h1>
 
-  <h3>Native desktop anime client with Netflix-style design, torrent streaming and real-time WebGL 4K upscaling.</h3>
+  <p><b>Modern desktop anime streaming client with torrent playback and real-time 4K upscaling.</b></p>
 
   <p>
     <a href="https://github.com/mila-desktop/desktop/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/mila-desktop/desktop/ci.yml?branch=main&label=CI&labelColor=161616" /></a>
